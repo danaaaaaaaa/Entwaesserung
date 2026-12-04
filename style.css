@@ -101,3 +101,7 @@ table[style*="fixed"] td input{width:100%;min-width:0;box-sizing:border-box}
 
 #auTable tr.sumrow th,#auTable tr.sumrow td{font-weight:700;background:#e8eef6;border-top:2px solid #1f4e79;text-align:right}
 #auTable tr.sumrow td.txt{text-align:left}
+
+/* Titelzeilen zentriert */
+thead th,th,.result table th,.ktab th,#auTable th{text-align:center}
+#auTable tr.sumrow th{text-align:left}
