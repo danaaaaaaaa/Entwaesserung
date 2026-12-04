@@ -15,7 +15,9 @@ h3{margin-bottom:6px;color:#12476b}
 .note{font-size:.85rem;color:#4a5968}
 .formula{background:#eef4fa;border-left:4px solid #12476b;padding:8px 12px;font-size:1rem;overflow-x:auto}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:10px 0}
-label{display:flex;flex-direction:column;font-size:.85rem;gap:3px}
+label{display:block;font-size:.85rem;line-height:1.4}
+label>input,label>select,label>textarea{display:block;margin-top:3px}
+label sub{line-height:0;font-size:.75em}
 input,select,textarea{padding:6px;border:1px solid #9fb0c0;border-radius:4px;font-size:.95rem;font-family:inherit}
 input[readonly]{background:#eef1f4}
 .tablewrap{overflow-x:auto;margin:8px 0}
@@ -63,3 +65,10 @@ th,nav button,button,.filebtn{white-space:nowrap}
 .ktab td.dunit{background:#e8eef7;font-weight:600;text-align:right;white-space:nowrap}
 
 .extra22{margin:6px 0 10px}.extra22 summary{cursor:pointer;font-weight:600}.chkgrid{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0}.chk{white-space:nowrap;font-weight:normal}.chk input{width:auto}
+
+/* Speicherslots */
+.slotbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#eef3f8;border-bottom:1px solid #cfd8e3;font-size:14px}
+.slotbar label{white-space:nowrap;font-weight:600}
+.slotbar select,.slotbar input[type=text]{padding:5px 8px;border:1px solid #9aa9ba;border-radius:4px;min-width:160px}
+.slotbar button{white-space:nowrap}
+#slotInfo{color:#456;white-space:nowrap}
