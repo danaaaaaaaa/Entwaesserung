@@ -52,18 +52,84 @@ function kMeta(text) {
 }
 const K_D_SET = [5,10,15,20,30,45,60,90,120,180,240,360,540,720,1080,1440,2880,4320,5760,7200,8640,10080];
 /* KOSTRA-DWD-2020-Ausgabe: je Jährlichkeit zwei Spalten (h in mm, r in l/(s·ha)); Zeile = D in min, optional Std-Spalte */
-function kInterleaved(lines) {
-  const n = K_T_SET.length, h = {mode: "h", T: K_T_SET.slice(), rows: {}}, r = {mode: "r", T: K_T_SET.slice(), rows: {}};
-  let cnt = 0;
-  lines.forEach(line => {
-    const toks = line.match(/\d+(?:[.,]\d+)?/g) || [];
-    if (toks.length < 2 * n + 1) return;
-    const D = kNum(toks[0]);
-    if (!K_D_SET.includes(D)) return;
-    const v = toks.slice(-2 * n).map(kNum);
-    h.rows[D] = v.filter((_, i) => i % 2 === 0); r.rows[D] = v.filter((_, i) => i % 2 === 1); cnt++;
+function kTokNum(t) {
+  if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(t)) return parseFloat(t.replace(/\./g, "").replace(",", "."));
+  if (/^\d+[.,]\d+$/.test(t)) return parseFloat(t.replace(",", "."));
+  if (/^\d+$/.test(t)) return parseInt(t, 10) / 10;   // alle KOSTRA-Werte haben genau 1 Nachkommastelle: fehlendes Komma ergänzen
+  return null;                                         // Buchstaben/Sonderzeichen = unlesbar
+}
+const kCons = (h, r, D) => h != null && r != null && Math.abs(h * 10000 / (60 * D) - r) <= 0.05 * 166.67 / D + 0.08 + 0.004 * r;
+function kAlign(seg, L) {
+  if (L === 18) return [seg];
+  const out = [];
+  if (L === 19) for (let i = 0; i < 19; i++) out.push(seg.slice(0, i).concat(seg.slice(i + 1)));
+  if (L === 17) for (let i = 0; i < 18; i++) out.push(seg.slice(0, i).concat([null], seg.slice(i)));
+  return out;
+}
+const kScore = (c, D) => { let s = 0; for (let j = 0; j < 9; j++) if (kCons(c[2 * j], c[2 * j + 1], D)) s++; return s; };
+/* KOSTRA-DWD-2020-Ausgabe (auch OCR-Fließtext ohne Zeilenumbrüche): je Zeile D [Std] + 18 Werte h/r im Wechsel.
+   Die Zeilen werden über die bekannte Dauerstufenfolge getrennt; fehlende Kommas werden ergänzt (1 Nachkommastelle);
+   unlesbare/falsche Zellen werden über r = h·10000/(60·D) aus dem Gegenstück rekonstruiert. */
+function kInterleaved(text) {
+  const toks = text.split(/\s+/).filter(Boolean), notes = [], raw = {};
+  let st = null;
+  for (let k = 0; k < 6 && !st; k++) {
+    const D = K_D_SET[k];
+    for (let i = 0; i < toks.length - 3; i++) {
+      if (toks[i] !== String(D)) continue;
+      if (kCons(kTokNum(toks[i + 1]), kTokNum(toks[i + 2]), D) && /[.,]/.test(toks[i + 1] + toks[i + 2])) { st = [k, i]; break; }
+    }
+  }
+  if (!st) return null;
+  let k = st[0], pos = st[1];
+  for (; k < K_D_SET.length; k++) {
+    const D = K_D_SET[k], a = pos + 1 + (D >= 60 ? 1 : 0), nxt = k + 1 < K_D_SET.length;
+    let best = null;
+    [0, -1, 1].forEach(sh => {
+      const L = 18 + sh, e = a + L;
+      if (e > toks.length) return;
+      const seg = toks.slice(a, e).map(kTokNum);
+      const match = !nxt || toks[e] === String(K_D_SET[k + 1]);
+      kAlign(seg, L).forEach(c => {
+        const sc = kScore(c, D) + (match ? 3 : 0) - (sh ? 0.5 : 0);
+        if (!best || sc > best.sc) best = {sc, c, e};
+      });
+    });
+    if (!best) break;
+    raw[D] = best.c; pos = best.e;
+  }
+  const h = {mode: "h", T: K_T_SET.slice(), rows: {}}, r = {mode: "r", T: K_T_SET.slice(), rows: {}};
+  const fits = (a, j) => { const p = j > 0 ? a[j - 1] : null, q = j < 8 ? a[j + 1] : null;
+    return (p == null || a[j] >= p - 0.05) && (q == null || a[j] <= q + 0.05); };
+  const hFromR = (v, D) => kRound(v * 60 * D / 10000, 1), rFromH = (v, D) => kRound(v * 10000 / (60 * D), 1);
+  const log = []; let unsure = 0;
+  Object.keys(raw).forEach(ds => {
+    const D = Number(ds), c = raw[ds], H = [], R = [];
+    for (let j = 0; j < 9; j++) { H.push(c[2 * j]); R.push(c[2 * j + 1]); }
+    for (let j = 0; j < 9; j++) {                       // unlesbare Zellen
+      if (H[j] == null && R[j] == null) {
+        const p = H.slice(0, j).reverse().find(x => x != null), q = H.slice(j + 1).find(x => x != null);
+        H[j] = p != null && q != null ? kRound((p + q) / 2, 1) : (p != null ? p : q);
+        if (H[j] == null) continue;
+        R[j] = rFromH(H[j], D); log.push(`D=${kDlabel(D)}, T=${K_T_SET[j]} a: beide Werte unlesbar, geschätzt`); unsure++;
+      } else if (H[j] == null) { H[j] = hFromR(R[j], D); log.push(`D=${kDlabel(D)}, T=${K_T_SET[j]} a: h aus r berechnet (${H[j]})`); if (D >= 1440) unsure++; }
+      else if (R[j] == null) { R[j] = rFromH(H[j], D); log.push(`D=${kDlabel(D)}, T=${K_T_SET[j]} a: r aus h berechnet (${R[j]})`); }
+    }
+    for (let j = 0; j < 9; j++) {                       // h und r passen nicht zusammen
+      if (H[j] == null || R[j] == null || kCons(H[j], R[j], D)) continue;
+      const hf = fits(H, j), rf = fits(R, j), h0 = H[j], r0 = R[j];
+      if (hf && !rf) R[j] = rFromH(h0, D);
+      else if (rf && !hf) H[j] = hFromR(r0, D);
+      else { unsure++; continue; }
+      log.push(`D=${kDlabel(D)}, T=${K_T_SET[j]} a: h ${h0}/r ${r0} → h ${H[j]}/r ${R[j]}`);
+      if (rf && !hf && D >= 1440) unsure++;
+    }
+    h.rows[D] = H; r.rows[D] = R;
   });
-  return cnt >= 5 ? {h, r} : null;
+  if (Object.keys(h.rows).length < 5) return null;
+  if (log.length) notes.push(`OCR-Rekonstruktion: ${log.length} Zelle(n) korrigiert bzw. berechnet: ` + log.slice(0, 10).join("; ") + (log.length > 10 ? " …" : "") + " – bitte gegen das PDF prüfen.");
+  if (unsure) notes.push(`${unsure} Zelle(n) sind unsicher (bei langen Dauerstufen nur näherungsweise aus r berechnet oder nicht eindeutig) – bitte am PDF kontrollieren.`);
+  return {h, r, notes};
 }
 /* OCR-Nachkorrektur: h (mm) und r (l/(s·ha)) hängen über r = h·10000/(60·D) zusammen.
    Typische OCR-Fehler (Komma/Punkt verrutscht, "1.195,0" statt "119,5", "23,0" statt "2,3") werden durch
@@ -111,9 +177,9 @@ function kParse(raw) {
   const meta = kMeta(lines.join("\n"));
   const tables = []; let cur = null, mode = "";
   const unitRe = "(min\\.?|minuten|std\\.?|stunden?|h|tage?|tag|d)";
-  const il = kInterleaved(lines);
+  const il = kInterleaved(lines.join(" "));
   if (il) {
-    tables.push(il.h, il.r);
+    tables.push(il.h, il.r); il.notes.forEach(n => warnings.push(n));
     const miss = K_D_SET.filter(d => !il.h.rows[d]);
     if (miss.length) warnings.push('Nicht erkannte Dauerstufen (min): ' + miss.join(', ') + ' – bitte im Textfeld ergänzen (je Zeile: D, [Std], 18 Werte h/r im Wechsel).');
   } else lines.forEach(line => {
@@ -147,7 +213,7 @@ function kParse(raw) {
     if (d0 <= 15 && v > 60) tr = t; else th = t;
     warnings.push("Einheit nicht im Text erkannt – geschätzt als " + (tr ? "Regenspende r in l/(s·ha)." : "Niederschlagshöhe h in mm."));
   }
-  kRepair(th, tr, warnings);
+  if (!il) kRepair(th, tr, warnings);
   const R = {}, H = {}, Ds = new Set(), Ts = (tr || th).T;
   const put = (tab, X, conv) => tab && Object.keys(tab.rows).forEach(d => {
     d = Number(d); Ds.add(d);
