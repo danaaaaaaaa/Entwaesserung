@@ -50,13 +50,33 @@ function kMeta(text) {
   m.koord = koord.join("; ");
   return m;
 }
+const K_D_SET = [5,10,15,20,30,45,60,90,120,180,240,360,540,720,1080,1440,2880,4320,5760,7200,8640,10080];
+/* KOSTRA-DWD-2020-Ausgabe: je Jährlichkeit zwei Spalten (h in mm, r in l/(s·ha)); Zeile = D in min, optional Std-Spalte */
+function kInterleaved(lines) {
+  const n = K_T_SET.length, h = {mode: "h", T: K_T_SET.slice(), rows: {}}, r = {mode: "r", T: K_T_SET.slice(), rows: {}};
+  let cnt = 0;
+  lines.forEach(line => {
+    const toks = line.match(/\d+(?:[.,]\d+)?/g) || [];
+    if (toks.length < 2 * n + 1) return;
+    const D = kNum(toks[0]);
+    if (!K_D_SET.includes(D)) return;
+    const v = toks.slice(-2 * n).map(kNum);
+    h.rows[D] = v.filter((_, i) => i % 2 === 0); r.rows[D] = v.filter((_, i) => i % 2 === 1); cnt++;
+  });
+  return cnt >= 5 ? {h, r} : null;
+}
 function kParse(raw) {
   const warnings = [];
   const lines = raw.split(/\r?\n/).map(kClean).filter(l => l.trim());
   const meta = kMeta(lines.join("\n"));
   const tables = []; let cur = null, mode = "";
   const unitRe = "(min\\.?|minuten|std\\.?|stunden?|h|tage?|tag|d)";
-  lines.forEach(line => {
+  const il = kInterleaved(lines);
+  if (il) {
+    tables.push(il.h, il.r);
+    const miss = K_D_SET.filter(d => !il.h.rows[d]);
+    if (miss.length) warnings.push('Nicht erkannte Dauerstufen (min): ' + miss.join(', ') + ' – bitte im Textfeld ergänzen (je Zeile: D, [Std], 18 Werte h/r im Wechsel).');
+  } else lines.forEach(line => {
     const nums = (line.match(/\d+(?:[.,]\d+)?/g) || []).map(kNum);
     const isHeader = nums.length >= 3 && nums.every(n => K_T_SET.includes(n)) && nums.every((n, i) => i === 0 || n > nums[i - 1]) && !/\d\s*(min|std|h\b|d\b)/i.test(line);
     if (isHeader) { cur = {mode, T: nums, rows: {}}; tables.push(cur); return; }
@@ -155,7 +175,9 @@ function kApply() {
 async function kOcr(src, label) {
   kStatus("OCR wird vorbereitet …");
   await kLoadScript(K_LIBS.tesseract);
-  const r = await Tesseract.recognize(src, "deu+eng", {logger: m => { if (m.status) kStatus(`OCR ${label}: ${m.status} ${m.progress ? Math.round(m.progress * 100) + " %" : ""}`); }});
+  const w = await Tesseract.createWorker("deu+eng", 1, {logger: m => { if (m.status) kStatus(`OCR ${label}: ${m.status} ${m.progress ? Math.round(m.progress * 100) + " %" : ""}`); }});
+  await w.setParameters({tessedit_pageseg_mode: "6", preserve_interword_spaces: "1"});
+  const r = await w.recognize(src); await w.terminate();
   return r.data.text;
 }
 async function kPdfText(file) {
@@ -175,11 +197,11 @@ async function kPdfText(file) {
     });
     rows.sort((a, b) => b.y - a.y);
     let txt = rows.map(r => r.items.sort((a, b) => a.x - b.x).map(i => i.s.trim()).join("  ")).join("\n");
-    if (txt.replace(/\s/g, "").length < 40) {   // Scan ohne Textebene -> OCR
-      const vp = page.getViewport({scale: 2.5}), cv = document.createElement("canvas");
+    if (txt.replace(/\s/g, "").length < 40 || (txt.match(/\d+[.,]\d/g) || []).length < 20) {   // Scan oder Zahlen nicht als Text hinterlegt -> OCR
+      const vp = page.getViewport({scale: 3}), cv = document.createElement("canvas");
       cv.width = vp.width; cv.height = vp.height;
       await page.render({canvasContext: cv.getContext("2d"), viewport: vp}).promise;
-      txt = await kOcr(cv, `Seite ${p}`);
+      txt += "\n" + await kOcr(cv, `Seite ${p}`);
     }
     out += txt + "\n";
   }
