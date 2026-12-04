@@ -102,18 +102,29 @@ function drawChart(cv, o) {
   if (!cv.dataset.h) cv.dataset.h = String(Math.min(Math.max(+cv.getAttribute("height") || 320, 200), 500));
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const W = Math.max(320, Math.min(Math.round((cv.parentElement && cv.parentElement.clientWidth) || cv.clientWidth || 800), 1400));
-  const H = +cv.dataset.h;
+  // Legende vorab umbrechen (mehrzeilig), Höhe entsprechend vergrößern
+  const mc = document.createElement("canvas").getContext("2d"); mc.font = "12px sans-serif";
+  const legItems = o.series.filter(s => s.x.length);
+  const legRows = []; { let row = [], w0 = 0; const maxW = W - 62 - 16;
+    legItems.forEach(s => { const iw = 34 + mc.measureText(s.name).width; if (row.length && w0 + iw > maxW) { legRows.push(row); row = []; w0 = 0; } row.push(s); w0 += iw; });
+    if (row.length) legRows.push(row); }
+  const extra = Math.max(0, legRows.length - 1) * 17;
+  const H = +cv.dataset.h + extra;
   cv.style.width = "100%"; cv.style.height = H + "px"; cv.style.maxHeight = H + "px";
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
-  const L = 62, R = 16, T = 34, B = 78;
+  const L = 62, R = 16, T = 34, B = 62 + legRows.length * 17;
   o.series.forEach(s => { const ok = s.x.map((v, i) => isFinite(v) && isFinite(s.y[i])); s.x = s.x.filter((_, i) => ok[i]); s.y = s.y.filter((_, i) => ok[i]); });
   const all = o.series.filter(s => s.x.length);
   c.fillStyle = "#1c2733"; c.font = "bold 14px sans-serif"; c.fillText(o.title, L, 20);
   if (!all.length) { c.font = "13px sans-serif"; c.fillText("Keine Daten – bitte Eingaben prüfen (Regenspenden in Tabelle 1).", L, H / 2); return; }
   let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
   all.forEach(s => { s.x.forEach(v => { xmin = Math.min(xmin, v); xmax = Math.max(xmax, v); }); s.y.forEach(v => { ymin = Math.min(ymin, v); ymax = Math.max(ymax, v); }); });
+  if (o.trimX) { // x-Achse nur bis zum letzten Wert > 0 (plus Reserve)
+    let last = -Infinity; all.forEach(s => s.x.forEach((v, i) => { if (s.y[i] > 1e-9) last = Math.max(last, v); }));
+    if (isFinite(last)) { const nx = Math.max(last * 1.2, xmin + 1); if (nx < xmax) xmax = nx; }
+  }
   if (o.zeroY) ymin = Math.min(ymin, 0);
   if (o.nonNeg) ymin = 0;
   if (ymax === ymin) ymax = ymin + 1;
@@ -129,19 +140,20 @@ function drawChart(cv, o) {
   c.strokeStyle = "#1c2733"; c.strokeRect(L, T, W - L - R, H - B - T);
   c.textAlign = "center"; c.fillStyle = "#1c2733"; c.font = "12px sans-serif"; c.fillText(o.xlabel, (L + W - R) / 2, H - B + 32);
   c.save(); c.translate(15, (T + H - B) / 2); c.rotate(-Math.PI / 2); c.fillText(o.ylabel, 0, 0); c.restore();
+  c.save(); c.beginPath(); c.rect(L, T - 4, W - L - R, H - B - T + 8); c.clip();
   all.forEach(s => {
     c.strokeStyle = s.color; c.lineWidth = s.width || 2.2; c.setLineDash(s.dash || []);
     c.beginPath(); s.x.forEach((v, i) => i ? c.lineTo(X(v), Y(s.y[i])) : c.moveTo(X(v), Y(s.y[i]))); c.stroke();
     if (s.points) { c.fillStyle = s.color; s.x.forEach((v, i) => { c.beginPath(); c.arc(X(v), Y(s.y[i]), 3, 0, 7); c.fill(); }); }
   });
-  c.setLineDash([]);
+  c.setLineDash([]); c.restore();
   if (o.marker) { // Maximum
     const m = o.marker; c.fillStyle = "#c0392b"; c.beginPath(); c.arc(X(m.x), Y(m.y), 5, 0, 7); c.fill();
     c.font = "bold 12px sans-serif"; c.textAlign = "left"; c.fillText(m.label, Math.min(X(m.x) + 8, W - 150), Math.max(Y(m.y) - 8, T + 12));
   }
-  let lx = L; c.font = "12px sans-serif"; c.textAlign = "left";
-  const ly = H - 14;
-  all.forEach(s => { c.strokeStyle = s.color; c.lineWidth = 3; c.setLineDash(s.dash || []); c.beginPath(); c.moveTo(lx, ly - 4); c.lineTo(lx + 22, ly - 4); c.stroke(); c.setLineDash([]); c.fillStyle = "#1c2733"; c.fillText(s.name, lx + 27, ly); lx += 34 + c.measureText(s.name).width; if (lx > W - 150 && s !== all[all.length-1]) { lx = L; } });
+  c.font = "12px sans-serif"; c.textAlign = "left";
+  legRows.forEach((row, ri) => { let lx = L; const ly = H - 14 - (legRows.length - 1 - ri) * 17;
+    row.forEach(s => { c.strokeStyle = s.color; c.lineWidth = 3; c.setLineDash(s.dash || []); c.beginPath(); c.moveTo(lx, ly - 4); c.lineTo(lx + 22, ly - 4); c.stroke(); c.setLineDash([]); c.fillStyle = "#1c2733"; c.fillText(s.name, lx + 27, ly); lx += 34 + c.measureText(s.name).width; }); });
 }
 document.querySelectorAll("button.png").forEach(b => b.onclick = () => {
   const cv = $(b.dataset.canvas), a = document.createElement("a"); a.href = cv.toDataURL("image/png"); a.download = b.dataset.canvas + ".png"; a.click();
@@ -308,7 +320,7 @@ function render22() {
   }
   drawChart($("c22"), ts22);
   const v = c.rows.filter(r => isFinite(r.V));
-  drawChart($("c22d"), {title: "Gl. 22 – V_RRR in Abhängigkeit von D", xlabel: "Regendauer D (min)", ylabel: "V_RRR (m³)", zeroY: true,
+  drawChart($("c22d"), {title: "Gl. 22 – V_RRR in Abhängigkeit von D", xlabel: "Regendauer D (min)", ylabel: "V_RRR (m³)", zeroY: true, trimX: true,
     series: [{name: "V_RRR", color: "#d62728", x: v.map(r => r.d), y: v.map(r => Math.max(r.V, 0)), points: true}], nonNeg: true, marker: {x: c.mx.d, y: c.mx.V, label: "max bei D = " + c.mx.d + " min"}});
   const pal = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#17becf"];
   const serT = [];
@@ -318,7 +330,7 @@ function render22() {
     const m = rr.reduce((x, y) => y.V > x.V ? y : x);
     serT.push({name: `T = ${t} a (max ${fmt(Math.max(m.V, 0), 1)} m³ bei ${m.d} min)`, color: pal[k % pal.length], x: rr.map(q => q.d), y: rr.map(q => Math.max(q.V, 0)), points: true});
   });
-  drawChart($("c22t"), {title: "Gl. 22 – V_RRR über Regendauer D, alle Jährlichkeiten (Maximum je Kurve in Legende)", xlabel: "Regendauer D (min)", ylabel: "V_RRR (m³)", zeroY: true, nonNeg: true, series: serT});
+  drawChart($("c22t"), {title: "Gl. 22 – V_RRR über Regendauer D, alle Jährlichkeiten (Maximum je Kurve in Legende)", xlabel: "Regendauer D (min)", ylabel: "V_RRR (m³)", zeroY: true, nonNeg: true, trimX: true, series: serT});
 }
 
 /* ---------- 5 Gesamt ---------- */
