@@ -65,6 +65,46 @@ function kInterleaved(lines) {
   });
   return cnt >= 5 ? {h, r} : null;
 }
+/* OCR-Nachkorrektur: h (mm) und r (l/(s·ha)) hängen über r = h·10000/(60·D) zusammen.
+   Typische OCR-Fehler (Komma/Punkt verrutscht, "1.195,0" statt "119,5", "23,0" statt "2,3") werden durch
+   Faktoren 10/100 behoben, wenn danach h und r zusammenpassen und die Zeile/Spalte monoton ist. */
+function kRepair(th, tr, warnings) {
+  if (!th || !tr) return 0;
+  const MUL = [1, 10, 0.1, 100, 0.01];
+  const ok = (h, r, D) => {
+    const rr = h * 10000 / (60 * D), tol = Math.max(0.02 * rr, 0.06) + (0.05 / Math.max(h, 0.05)) * rr;
+    return Math.abs(rr - r) <= tol;
+  };
+  let fixed = 0; const log = [];
+  Object.keys(th.rows).forEach(ds => {
+    const D = Number(ds), hr = th.rows[ds], rr = tr.rows[ds]; if (!rr) return;
+    hr.forEach((h0, j) => {
+      const r0 = rr[j];
+      if (ok(h0, r0, D)) return;
+      let best = null;
+      MUL.forEach(a => MUL.forEach(b => {
+        if (a === 1 && b === 1) return;
+        const h = kRound(h0 * a, 1), r = kRound(r0 * b, 1);
+        if (!(h >= 0.1 && r >= 0.1) || !ok(h, r, D)) return;
+        const cost = (a !== 1) + (b !== 1);
+        const err = Math.abs(h * 10000 / (60 * D) - r) / r;
+        if (!best || cost < best.cost || (cost === best.cost && err < best.err)) best = {h, r, cost, err};
+      }));
+      if (!best) {   // nur einer der Werte ist falsch: den passenden aus dem anderen ableiten
+        const hFromR = kRound(r0 * 60 * D / 10000, 1), rFromH = kRound(h0 * 10000 / (60 * D), 1);
+        const L = hr[j - 1], Rn = hr[j + 1];
+        const hFits = (L === undefined || h0 >= L - 0.05) && (Rn === undefined || h0 <= Rn + 0.05);
+        if (hFits) best = {h: h0, r: rFromH, cost: 1, derived: "r"};
+      }
+      if (best) {
+        log.push(`D=${kDlabel(D)}, T=${th.T[j]} a: h ${h0}→${best.h}, r ${r0}→${best.r}`);
+        hr[j] = best.h; rr[j] = best.r; fixed++;
+      }
+    });
+  });
+  if (fixed) warnings.push(`OCR-Nachkorrektur: ${fixed} Zelle(n) automatisch korrigiert (h/r-Konsistenz): ` + log.slice(0, 12).join("; ") + (log.length > 12 ? " …" : "") + " – bitte stichprobenartig gegen das PDF prüfen.");
+  return fixed;
+}
 function kParse(raw) {
   const warnings = [];
   const lines = raw.split(/\r?\n/).map(kClean).filter(l => l.trim());
@@ -107,6 +147,7 @@ function kParse(raw) {
     if (d0 <= 15 && v > 60) tr = t; else th = t;
     warnings.push("Einheit nicht im Text erkannt – geschätzt als " + (tr ? "Regenspende r in l/(s·ha)." : "Niederschlagshöhe h in mm."));
   }
+  kRepair(th, tr, warnings);
   const R = {}, H = {}, Ds = new Set(), Ts = (tr || th).T;
   const put = (tab, X, conv) => tab && Object.keys(tab.rows).forEach(d => {
     d = Number(d); Ds.add(d);
@@ -133,11 +174,13 @@ function kParse(raw) {
 
 /* ---------- Anzeige ---------- */
 function kRenderTable(res, key, title, dec) {
-  let h = `<h4>${title}</h4><div class="tablewrap"><table class="ktab"><tr><th>D \\ T (a)</th>${res.Ts.map(t => `<th>${t}</th>`).join("")}</tr>`;
+  const hd = res.H || {}, rr = res.R || {};
+  let h = `<h4>Bemessungsniederschlagswerte h<sub>N</sub> in mm und Regenspenden r<sub>N</sub> in l/(s·ha)</h4><div class="tablewrap"><table class="ktab"><tr><th rowspan="2">Dauerstufe D</th>${res.Ts.map(t => `<th colspan="2">T = ${t} a</th>`).join("")}</tr><tr>${res.Ts.map(() => `<th>h<sub>N</sub> [mm]</th><th>r<sub>N</sub> [l/(s·ha)]</th>`).join("")}</tr>`;
   res.Dl.forEach(d => {
     h += `<tr><th>${kDlabel(d)}</th>` + res.Ts.map(t => {
-      const v = res[key][t] && res[key][t][d];
-      return `<td class="${res.bad[t + "_" + d] ? "bad" : ""}">${v === undefined ? "–" : fmt(v, dec)}</td>`;
+      const cls = res.bad[t + "_" + d] ? "bad" : "";
+      const vh = hd[t] && hd[t][d], vr = rr[t] && rr[t][d];
+      return `<td class="${cls}">${vh === undefined ? "–" : fmt(vh, 1)}</td><td class="${cls}">${vr === undefined ? "–" : fmt(vr, 1)}</td>`;
     }).join("") + "</tr>";
   });
   return h + "</table></div>";
@@ -155,7 +198,7 @@ function kShow(res) {
   const found = ["ort", "spalte", "zeile", "bundesland", "hoehe", "version"].filter(k => m[k]).length;
   $("kPreview").innerHTML = w +
     `<p class="note">Erkannt: ${res.Dl.length} Dauerstufen × ${res.Ts.length} Jährlichkeiten · Quelle: ${res.srcMode === "r" ? "Regenspenden r" : "Niederschlagshöhen h (umgerechnet: r = h·10 000 / (60·D))"}${res.both ? " (h und r im Text)" : ""} · Kopfdaten automatisch erkannt: ${found} von 6 – bitte oben prüfen/ergänzen.</p>` +
-    kRenderTable(res, "H", "Niederschlagshöhe h<sub>N</sub> in mm", 1) + kRenderTable(res, "R", "Regenspende r<sub>N</sub> in l/(s·ha)", 1);
+    kRenderTable(res);
   $("kApplyRow").style.display = "";
 }
 function kComposeOrt() {

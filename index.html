@@ -44,12 +44,12 @@
     </div>
     <div id="kPreview"></div>
     <div id="kApplyRow" class="row buttons" style="display:none">
-      <label>Zuschlag auf obere Bereichsgrenze (Toleranz UC) in % <input id="kUC" type="text" size="5" value="0"></label>
+      <label>Zuschlag obere Bereichsgrenze (UC) in % <input id="kUC" type="text" size="5" value="0"></label>
       <button id="kApply">Werte in Regenspendentabelle übernehmen</button>
     </div>
   </details>
   <div class="row">
-    <label>Bezeichnung (Ort / KOSTRA-Rasterfeld) <input id="ort" type="text" placeholder="z. B. Düsseldorf, Spalte 99 / Zeile 134"></label>
+    <label>Bezeichnung (Ort / Rasterfeld) <input id="ort" type="text" placeholder="z. B. Düsseldorf, Spalte 99 / Zeile 134"></label>
   </div>
   <div class="tablewrap"><table id="rainTable"></table></div>
   <div class="row buttons">
@@ -128,7 +128,7 @@
   </div>
   <h3>Abflusswirksame Fläche A<sub>u</sub> = Σ A<sub>n</sub>·C<sub>m</sub> (C<sub>m</sub> nach Tabelle 9)</h3>
   <div class="tablewrap"><table id="auTable"></table></div>
-  <div class="row buttons"><button id="auAdd">Fläche hinzufügen</button><button id="auDel">Letzte entfernen</button></div>
+  <div class="row buttons"><button id="auAdd">Fläche hinzufügen</button></div>
   <p class="note">f<sub>A</sub> = 1,0 (vernachlässigt, DIN 1986-100 Anm. 1). Maßgebend ist die Dauerstufe mit dem größten Volumen. Q<sub>Dr</sub> in der Regel als arithmetisches Mittel zwischen dem Abfluss bei Speicherbeginn und bei Vollfüllung. Wird eine Drosselabflussspende in l/(s·ha) vorgegeben, ist sie mit der Bezugsfläche zu multiplizieren.</p>
   <div class="result" id="g22res"></div>
   <h3>Rückhaltevolumen über die Zeit (maßgebendes D)</h3>

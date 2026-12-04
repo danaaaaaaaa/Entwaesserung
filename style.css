@@ -14,7 +14,7 @@ h2{margin-top:0;color:#12476b}
 h3{margin-bottom:6px;color:#12476b}
 .note{font-size:.85rem;color:#4a5968}
 .formula{background:#eef4fa;border-left:4px solid #12476b;padding:8px 12px;font-size:1rem;overflow-x:auto}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:10px 0}
 label{display:flex;flex-direction:column;font-size:.85rem;gap:3px}
 input,select,textarea{padding:6px;border:1px solid #9fb0c0;border-radius:4px;font-size:.95rem;font-family:inherit}
 input[readonly]{background:#eef1f4}
@@ -46,3 +46,16 @@ td.ok{background:#e3f4e6}
 #kText{width:100%;box-sizing:border-box;font-family:monospace}
 .ktab td,.ktab th{text-align:right;padding:2px 6px}
 .warnText{color:#a15c00}
+
+canvas{max-width:100%;height:auto;max-height:500px}
+
+.ktab th,.ktab td{white-space:nowrap;text-align:right;padding:2px 6px;font-size:.85em}.ktab tr:nth-child(2) th{font-weight:normal}.ktab td:nth-child(odd){border-left:2px solid #bbb}
+
+label{white-space:nowrap}
+label input,label select{width:100%;min-width:0}
+th,nav button,button,.filebtn{white-space:nowrap}
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+
+.rowdel{background:none;border:none;color:#d62728;font-size:20px;font-weight:bold;line-height:1;cursor:pointer;padding:0 8px}
+.rowdel:hover{background:#fdecea;border-radius:4px}
+.delcell{text-align:center;width:36px}

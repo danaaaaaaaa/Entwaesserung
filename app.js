@@ -98,11 +98,17 @@ function simulate(Qzu, Qab, Dmin, dt = 5) {
 }
 
 function drawChart(cv, o) {
-  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 800, H = +cv.getAttribute("height") || 320;
-  cv.width = W * dpr; cv.height = H * dpr;
+  // Stabile Größe: Basishöhe einmalig merken, CSS-Größe fest setzen (kein Aufschaukeln durch width/height-Attribute)
+  if (!cv.dataset.h) cv.dataset.h = String(Math.min(Math.max(+cv.getAttribute("height") || 320, 200), 500));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.max(320, Math.min(Math.round((cv.parentElement && cv.parentElement.clientWidth) || cv.clientWidth || 800), 1400));
+  const H = +cv.dataset.h;
+  cv.style.width = "100%"; cv.style.height = H + "px"; cv.style.maxHeight = H + "px";
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
   const L = 62, R = 16, T = 34, B = 78;
+  o.series.forEach(s => { const ok = s.x.map((v, i) => isFinite(v) && isFinite(s.y[i])); s.x = s.x.filter((_, i) => ok[i]); s.y = s.y.filter((_, i) => ok[i]); });
   const all = o.series.filter(s => s.x.length);
   c.fillStyle = "#1c2733"; c.font = "bold 14px sans-serif"; c.fillText(o.title, L, 20);
   if (!all.length) { c.font = "13px sans-serif"; c.fillText("Keine Daten – bitte Eingaben prüfen (Regenspenden in Tabelle 1).", L, H / 2); return; }
@@ -111,7 +117,7 @@ function drawChart(cv, o) {
   if (o.zeroY) ymin = Math.min(ymin, 0);
   if (ymax === ymin) ymax = ymin + 1;
   if (xmax === xmin) xmax = xmin + 1;
-  const niceStep = (a, b, n) => { const raw = (b - a) / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; };
+  const niceStep = (a, b, n) => { const raw = Math.max((b - a) / n, 1e-9), p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; };
   const sy = niceStep(ymin, ymax, 6), sx = niceStep(xmin, xmax, 8);
   ymax = Math.ceil(ymax / sy) * sy; ymin = Math.floor(ymin / sy) * sy;
   const X = v => L + (v - xmin) / (xmax - xmin) * (W - L - R), Y = v => H - B - (v - ymin) / (ymax - ymin) * (H - B - T);
@@ -252,15 +258,15 @@ function render20() {
 /* ---------- 4 Gl. 22 ---------- */
 function buildAuTable() {
   if (!areas.length) areas = [{n: "Dachfläche", A: 1000, C: 1.0}, {n: "Pflaster", A: 1500, C: 0.9}];
-  let h = "<tr><th>Nr</th><th>Bezeichnung</th><th>A<sub>n</sub> (m²)</th><th>C<sub>m</sub></th><th>A<sub>n</sub>·C<sub>m</sub> (m²)</th></tr>";
+  let h = "<tr><th>Nr</th><th>Bezeichnung</th><th>A<sub>n</sub> (m²)</th><th>C<sub>m</sub></th><th>A<sub>n</sub>·C<sub>m</sub> (m²)</th><th></th></tr>";
   areas.forEach((a, i) => {
-    h += `<tr><th>${i + 1}</th><td class="txt"><input data-i="${i}" data-k="n" value="${a.n}"></td><td><input data-i="${i}" data-k="A" value="${a.A}"></td><td><input data-i="${i}" data-k="C" value="${a.C}"></td><td>${fmt(num(a.A) * num(a.C), 1)}</td></tr>`;
+    h += `<tr><th>${i + 1}</th><td class="txt"><input data-i="${i}" data-k="n" value="${a.n}"></td><td><input data-i="${i}" data-k="A" value="${a.A}"></td><td><input data-i="${i}" data-k="C" value="${a.C}"></td><td>${fmt(num(a.A) * num(a.C), 1)}</td><td class="delcell"><button type="button" class="rowdel" data-del="${i}" title="Zeile löschen" aria-label="Zeile ${i + 1} löschen">×</button></td></tr>`;
   });
   $("auTable").innerHTML = h;
-  $("auTable").querySelectorAll("input").forEach(e => e.oninput = () => { areas[e.dataset.i][e.dataset.k] = e.value; const a = areas[e.dataset.i]; e.closest("tr").lastElementChild.textContent = fmt(num(a.A) * num(a.C), 1); save(); recalc(); });
+  $("auTable").querySelectorAll("input").forEach(e => e.oninput = () => { areas[e.dataset.i][e.dataset.k] = e.value; const a = areas[e.dataset.i]; e.closest("tr").children[4].textContent = fmt(num(a.A) * num(a.C), 1); save(); recalc(); });
+  $("auTable").querySelectorAll("button.rowdel").forEach(b => b.onclick = () => { if (areas.length > 1) areas.splice(+b.dataset.del, 1); else areas[0] = {n: "Fläche 1", A: 0, C: 0.9}; buildAuTable(); save(); recalc(); });
 }
 $("auAdd").onclick = () => { areas.push({n: "Fläche " + (areas.length + 1), A: 0, C: 0.9}); buildAuTable(); save(); recalc(); };
-$("auDel").onclick = () => { if (areas.length > 1) areas.pop(); buildAuTable(); save(); recalc(); };
 const Au = () => areas.reduce((s, a) => s + num(a.A) * num(a.C), 0);
 function calc22() {
   const T = num($("t22").value), qdr = num($("qdr").value), fz = num($("fz").value), au = Au();
