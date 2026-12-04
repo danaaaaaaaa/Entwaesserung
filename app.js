@@ -272,14 +272,21 @@ function render20() {
 }
 
 /* ---------- 4 Gl. 22 ---------- */
+function updAuSum() {
+  const sA = areas.reduce((s, x) => s + (num(x.A) || 0), 0), sAC = areas.reduce((s, x) => s + (num(x.A) || 0) * (num(x.C) || 0), 0);
+  const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+  set("auSumA", fmt(sA, 1)); set("auSumC", sA > 0 ? fmt(sAC / sA, 3) : "–"); set("auSumAC", fmt(sAC, 1));
+}
 function buildAuTable() {
   if (!areas.length) areas = [{n: "Dachfläche", A: 1000, C: 1.0}, {n: "Pflaster", A: 1500, C: 0.9}];
   let h = "<tr><th>Nr</th><th>Bezeichnung</th><th>A<sub>n</sub> (m²)</th><th>C<sub>m</sub></th><th>A<sub>n</sub>·C<sub>m</sub> (m²)</th><th></th></tr>";
   areas.forEach((a, i) => {
     h += `<tr><th>${i + 1}</th><td class="txt"><input data-i="${i}" data-k="n" value="${a.n}"></td><td><input data-i="${i}" data-k="A" value="${a.A}"></td><td><input data-i="${i}" data-k="C" value="${a.C}"></td><td>${fmt(num(a.A) * num(a.C), 1)}</td><td class="delcell"><button type="button" class="rowdel" data-del="${i}" title="Zeile löschen" aria-label="Zeile ${i + 1} löschen">×</button></td></tr>`;
   });
+  h += `<tr class="sumrow"><th>Σ</th><td class="txt">Summe / gewichtetes Mittel</td><td id="auSumA"></td><td id="auSumC"></td><td id="auSumAC"></td><td></td></tr>`;
   $("auTable").innerHTML = h;
-  $("auTable").querySelectorAll("input").forEach(e => e.oninput = () => { areas[e.dataset.i][e.dataset.k] = e.value; const a = areas[e.dataset.i]; e.closest("tr").children[4].textContent = fmt(num(a.A) * num(a.C), 1); save(); recalc(); });
+  updAuSum();
+  $("auTable").querySelectorAll("input").forEach(e => e.oninput = () => { areas[e.dataset.i][e.dataset.k] = e.value; const a = areas[e.dataset.i]; e.closest("tr").children[4].textContent = fmt(num(a.A) * num(a.C), 1); updAuSum(); save(); recalc(); });
   $("auTable").querySelectorAll("button.rowdel").forEach(b => b.onclick = () => { if (areas.length > 1) areas.splice(+b.dataset.del, 1); else areas[0] = {n: "Fläche 1", A: 0, C: 0.9}; buildAuTable(); save(); recalc(); });
 }
 $("auAdd").onclick = () => { areas.push({n: "Fläche " + (areas.length + 1), A: 0, C: 0.9}); buildAuTable(); save(); recalc(); };

@@ -98,3 +98,6 @@ th .rz{position:absolute;top:0;right:0;width:7px;height:100%;cursor:col-resize;u
 th .rz:hover{background:rgba(31,78,121,.35)}
 table[style*="fixed"] td,table[style*="fixed"] th{overflow:hidden;text-overflow:ellipsis}
 table[style*="fixed"] td input{width:100%;min-width:0;box-sizing:border-box}
+
+#auTable tr.sumrow th,#auTable tr.sumrow td{font-weight:700;background:#e8eef6;border-top:2px solid #1f4e79;text-align:right}
+#auTable tr.sumrow td.txt{text-align:left}
