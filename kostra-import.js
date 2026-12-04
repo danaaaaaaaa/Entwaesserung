@@ -175,10 +175,27 @@ function kApply() {
 async function kOcr(src, label) {
   kStatus("OCR wird vorbereitet …");
   await kLoadScript(K_LIBS.tesseract);
-  const w = await Tesseract.createWorker("deu+eng", 1, {logger: m => { if (m.status) kStatus(`OCR ${label}: ${m.status} ${m.progress ? Math.round(m.progress * 100) + " %" : ""}`); }});
-  await w.setParameters({tessedit_pageseg_mode: "6", preserve_interword_spaces: "1"});
-  const r = await w.recognize(src); await w.terminate();
-  return r.data.text;
+  if (typeof Tesseract === "undefined") throw new Error("Tesseract.js wurde nicht geladen (Internet/Firewall/Adblocker?).");
+  const logger = m => { if (m.status) kStatus(`OCR ${label}: ${m.status} ${m.progress ? Math.round(m.progress * 100) + " %" : ""}`); };
+  let w;
+  try { w = await Tesseract.createWorker("eng", 1, {logger}); }          // nur Englisch: kleiner, reicht für Zahlen
+  catch (e) { throw new Error("OCR-Engine/Sprachdaten konnten nicht geladen werden (Internet?): " + (e.message || e)); }
+  try {
+    await w.setParameters({tessedit_pageseg_mode: "6", preserve_interword_spaces: "1"});
+    const r = await w.recognize(src);
+    return r.data.text || "";
+  } finally { try { await w.terminate(); } catch (e) {} }
+}
+// Canvas -> Graustufen mit weißem Hintergrund (pdf.js rendert transparent -> sonst schwarz auf schwarz)
+function kPrepCanvas(cv) {
+  const c = cv.getContext("2d"), d = c.getImageData(0, 0, cv.width, cv.height), a = d.data;
+  for (let i = 0; i < a.length; i += 4) {
+    const al = a[i + 3] / 255;
+    const g = Math.round((0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2]) * al + 255 * (1 - al));
+    a[i] = a[i + 1] = a[i + 2] = g; a[i + 3] = 255;
+  }
+  c.putImageData(d, 0, 0);
+  return cv;
 }
 async function kPdfText(file) {
   await kLoadScript(K_LIBS.pdfjs);
@@ -198,10 +215,14 @@ async function kPdfText(file) {
     rows.sort((a, b) => b.y - a.y);
     let txt = rows.map(r => r.items.sort((a, b) => a.x - b.x).map(i => i.s.trim()).join("  ")).join("\n");
     if (txt.replace(/\s/g, "").length < 40 || (txt.match(/\d+[.,]\d/g) || []).length < 20) {   // Scan oder Zahlen nicht als Text hinterlegt -> OCR
-      const vp = page.getViewport({scale: 3}), cv = document.createElement("canvas");
-      cv.width = vp.width; cv.height = vp.height;
-      await page.render({canvasContext: cv.getContext("2d"), viewport: vp}).promise;
-      txt += "\n" + await kOcr(cv, `Seite ${p}`);
+      const vp = page.getViewport({scale: 2.5}), cv = document.createElement("canvas");
+      cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+      const cx = cv.getContext("2d", {willReadFrequently: true});
+      cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({canvasContext: cx, viewport: vp, background: "#ffffff"}).promise;
+      kPrepCanvas(cv);
+      if (window.KOSTRA_DEBUG_CANVAS) document.body.appendChild(cv);
+      txt += "\n" + await kOcr(cv.toDataURL("image/png"), `Seite ${p}`);
     }
     out += txt + "\n";
   }
