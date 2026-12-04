@@ -72,3 +72,14 @@ th,nav button,button,.filebtn{white-space:nowrap}
 .slotbar select,.slotbar input[type=text]{padding:5px 8px;border:1px solid #9aa9ba;border-radius:4px;min-width:160px}
 .slotbar button{white-space:nowrap}
 #slotInfo{color:#456;white-space:nowrap}
+
+.varbar{padding:10px 16px;background:#fff;border-bottom:1px solid #cfd8e3;font-size:14px}
+.varbar .vl{color:#345;margin-bottom:4px}
+#varBtns{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.varbox{width:56px;height:56px;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;border:1.5px dashed #5b87b3;background:#fff;color:#4a6d92;border-radius:9px;cursor:pointer;font-family:inherit}
+.varbox .vn{font-size:18px;font-weight:700;line-height:1.1}
+.varbox .vt{font-size:10px;line-height:1.1;max-width:50px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.varbox.filled{border:1.5px solid #12476b;color:#12476b}
+.varbox.active{background:#1f4e79;border:1.5px solid #1f4e79;color:#fff}
+#varName{display:block;box-sizing:border-box;width:100%;max-width:100%;padding:7px 10px;font-size:17px;border:1px solid #9aa9ba;border-radius:8px}
+#varInfo{display:none}

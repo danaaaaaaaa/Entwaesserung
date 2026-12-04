@@ -18,6 +18,7 @@ function save() {
   const inputs = {};
   document.querySelectorAll("main input[id], main select[id]").forEach(e => { if (!e.readOnly && e.type !== "file") inputs[e.id] = e.value; });
   localStorage.setItem(STORE, JSON.stringify({rain, segs, areas, inputs}));
+  try { if (typeof VAR !== "undefined") varSaveActive(); } catch (e) {}
 }
 function load() {
   try {
@@ -376,10 +377,107 @@ function recalc() {
     pending = false;
     const active = document.querySelector(".tab.active").id;
     render19Safe(); render20(); render22(); renderSum();
-    save();
+    save(); if (typeof varSaveActive === "function") { varSaveActive(); varRender(); }
   });
 }
 function render19Safe() { try { render19(); } catch (e) { console.error(e); } }
+
+/* ---------- Speicherslots (z. B. Bauzustand / Endzustand) ---------- */
+const SLOTS = "entw_app_slots_v1";
+function slotsGet() { try { return JSON.parse(localStorage.getItem(SLOTS) || "{}") || {}; } catch (e) { return {}; } }
+function slotsSet(o) { localStorage.setItem(SLOTS, JSON.stringify(o)); }
+function slotSnapshot() {
+  const inputs = {};
+  document.querySelectorAll("main input[id], main select[id]").forEach(e => { if (!e.readOnly && e.type !== "file") inputs[e.id] = e.value; });
+  return {rain: JSON.parse(JSON.stringify(rain)), segs: JSON.parse(JSON.stringify(segs)), areas: JSON.parse(JSON.stringify(areas)), inputs, saved: new Date().toISOString()};
+}
+function slotMsg(t) { $("slotInfo").textContent = t; }
+function slotRefresh(sel) {
+  const o = slotsGet(), names = Object.keys(o).sort((x, y) => x.localeCompare(y, "de"));
+  const cur = sel || $("slotSel").value;
+  $("slotSel").innerHTML = names.length ? names.map(n => `<option>${n.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</option>`).join("") : '<option value="">(keine Slots)</option>';
+  if (names.includes(cur)) $("slotSel").value = cur;
+}
+function slotApply(s) {
+  rain = JSON.parse(JSON.stringify(s.rain || {})); segs = JSON.parse(JSON.stringify(s.segs || [])); areas = JSON.parse(JSON.stringify(s.areas || []));
+  window.__inputs = s.inputs || {};
+  restoreInputs();
+  buildRainTable(); buildSegTable(); buildAuTable();
+  recalc();
+}
+$("slotSave").onclick = () => {
+  const name = ($("slotName").value.trim() || $("slotSel").value || "").trim();
+  if (!name) { slotMsg("Bitte einen Namen eingeben."); return; }
+  const o = slotsGet();
+  if (o[name] && !confirm(`Slot „${name}“ überschreiben?`)) return;
+  o[name] = slotSnapshot(); slotsSet(o); slotRefresh(name); $("slotSel").value = name; $("slotName").value = "";
+  slotMsg(`Gespeichert: ${name}`);
+};
+$("slotLoad").onclick = () => {
+  const n = $("slotSel").value, s = slotsGet()[n];
+  if (!s) { slotMsg("Kein Slot gewählt."); return; }
+  if (!confirm(`Slot „${n}“ laden? Die aktuellen, nicht gespeicherten Eingaben werden ersetzt.`)) return;
+  slotApply(s); slotMsg(`Geladen: ${n}`);
+};
+$("slotDel").onclick = () => {
+  const n = $("slotSel").value, o = slotsGet();
+  if (!o[n]) return;
+  if (!confirm(`Slot „${n}“ löschen?`)) return;
+  delete o[n]; slotsSet(o); slotRefresh(); slotMsg(`Gelöscht: ${n}`);
+};
+$("slotExp").onclick = () => {
+  const b = new Blob([JSON.stringify(slotsGet(), null, 1)], {type: "application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "entwaesserung-slots.json"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("slotImpBtn").onclick = () => $("slotImp").click();
+$("slotImp").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const inc = JSON.parse(r.result), o = slotsGet(); let n = 0;
+      Object.keys(inc).forEach(k => { if (inc[k] && typeof inc[k] === "object" && inc[k].inputs) { o[k] = inc[k]; n++; } });
+      slotsSet(o); slotRefresh(); slotMsg(`${n} Slot(s) importiert.`);
+    } catch (err) { slotMsg("Datei ungültig."); }
+    e.target.value = "";
+  };
+  r.readAsText(f);
+};
+slotRefresh();
+
+
+/* ---------- Varianten 1-5 (schnelles Umschalten) ---------- */
+const VARS = "entw_app_variants_v1", NVAR = 6;
+function varGet() { try { const v = JSON.parse(localStorage.getItem(VARS) || "null"); if (v && v.data) return v; } catch (e) {} return {active: 1, data: {}, names: {}}; }
+let VAR = varGet();
+function varPersist() { try { localStorage.setItem(VARS, JSON.stringify(VAR)); } catch (e) {} }
+function varSaveActive() { VAR.data[VAR.active] = slotSnapshot(); varPersist(); }
+function varRender() {
+  $("varBtns").innerHTML = "";
+  for (let n = 1; n <= NVAR; n++) {
+    const b = document.createElement("button");
+    b.type = "button";
+    const nm = VAR.names[n] || "";
+    b.innerHTML = '<span class="vn">' + n + '</span>' + (nm ? '<span class="vt"></span>' : '');
+    if (nm) b.querySelector(".vt").textContent = nm;
+    b.className = "varbox" + (n === VAR.active ? " active" : "") + (VAR.data[n] ? " filled" : "");
+    b.title = (nm ? nm + " – " : "") + (VAR.data[n] ? "Variante " + n : "Variante " + n + " (leer – übernimmt beim Wechsel die aktuellen Eingaben)");
+    b.onclick = () => varSwitch(n);
+    $("varBtns").appendChild(b);
+  }
+  $("varName").value = VAR.names[VAR.active] || "";
+  $("varInfo").textContent = "";
+}
+function varSwitch(n) {
+  if (n === VAR.active) return;
+  varSaveActive();
+  VAR.active = n;
+  if (VAR.data[n]) slotApply(VAR.data[n]); else VAR.data[n] = slotSnapshot();
+  varPersist(); varRender();
+}
+$("varName").addEventListener("input", () => { VAR.names[VAR.active] = $("varName").value.trim(); varPersist(); varRender2(); });
+function varRender2() { const el = $("varName"), p = el.selectionStart; varRender(); el.focus(); el.setSelectionRange(p, p); }
 
 function init() {
   const had = load();
@@ -389,6 +487,7 @@ function init() {
   buildRainTable(); buildSegTable(); buildAuTable();
   document.querySelectorAll("main input[id], main select[id]").forEach(e => { if (e.type !== "file" && !e.readOnly && e.id !== "rainPaste" && e.id !== "kText") { e.addEventListener("input", recalc); e.addEventListener("change", recalc); } });
   window.addEventListener("resize", recalc);
+  varRender();
   recalc();
 }
 init();
