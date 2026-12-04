@@ -92,3 +92,9 @@ th,nav button,button,.filebtn{white-space:nowrap}
 .varbox .vn{font-size:12px;font-weight:600}
 .varbox .vt{display:none}
 #varName{padding:3px 7px;font-size:12px;border-radius:5px;max-width:260px}
+
+th{position:relative}
+th .rz{position:absolute;top:0;right:0;width:7px;height:100%;cursor:col-resize;user-select:none;z-index:2}
+th .rz:hover{background:rgba(31,78,121,.35)}
+table[style*="fixed"] td,table[style*="fixed"] th{overflow:hidden;text-overflow:ellipsis}
+table[style*="fixed"] td input{width:100%;min-width:0;box-sizing:border-box}

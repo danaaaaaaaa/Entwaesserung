@@ -130,6 +130,7 @@ function drawChart(cv, o) {
   if (o.nonNeg) ymin = 0;
   if (ymax === ymin) ymax = ymin + 1;
   if (xmax === xmin) xmax = xmin + 1;
+  ymax += (ymax - ymin) * 0.12; // Luft oberhalb der Maxima
   const niceStep = (a, b, n) => { const raw = Math.max((b - a) / n, 1e-9), p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; };
   const sy = niceStep(ymin, ymax, 6), sx = niceStep(xmin, xmax, 8);
   ymax = Math.ceil(ymax / sy) * sy; ymin = o.nonNeg ? 0 : Math.floor(ymin / sy) * sy;
@@ -391,13 +392,6 @@ function slotSnapshot() {
   document.querySelectorAll("main input[id], main select[id]").forEach(e => { if (!e.readOnly && e.type !== "file") inputs[e.id] = e.value; });
   return {rain: JSON.parse(JSON.stringify(rain)), segs: JSON.parse(JSON.stringify(segs)), areas: JSON.parse(JSON.stringify(areas)), inputs, saved: new Date().toISOString()};
 }
-function slotMsg(t) { $("slotInfo").textContent = t; }
-function slotRefresh(sel) {
-  const o = slotsGet(), names = Object.keys(o).sort((x, y) => x.localeCompare(y, "de"));
-  const cur = sel || $("slotSel").value;
-  $("slotSel").innerHTML = names.length ? names.map(n => `<option>${n.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</option>`).join("") : '<option value="">(keine Slots)</option>';
-  if (names.includes(cur)) $("slotSel").value = cur;
-}
 function slotApply(s) {
   rain = JSON.parse(JSON.stringify(s.rain || {})); segs = JSON.parse(JSON.stringify(s.segs || [])); areas = JSON.parse(JSON.stringify(s.areas || []));
   window.__inputs = s.inputs || {};
@@ -405,52 +399,12 @@ function slotApply(s) {
   buildRainTable(); buildSegTable(); buildAuTable();
   recalc();
 }
-$("slotSave").onclick = () => {
-  const name = ($("slotName").value.trim() || $("slotSel").value || "").trim();
-  if (!name) { slotMsg("Bitte einen Namen eingeben."); return; }
-  const o = slotsGet();
-  if (o[name] && !confirm(`Slot „${name}“ überschreiben?`)) return;
-  o[name] = slotSnapshot(); slotsSet(o); slotRefresh(name); $("slotSel").value = name; $("slotName").value = "";
-  slotMsg(`Gespeichert: ${name}`);
-};
-$("slotLoad").onclick = () => {
-  const n = $("slotSel").value, s = slotsGet()[n];
-  if (!s) { slotMsg("Kein Slot gewählt."); return; }
-  if (!confirm(`Slot „${n}“ laden? Die aktuellen, nicht gespeicherten Eingaben werden ersetzt.`)) return;
-  slotApply(s); slotMsg(`Geladen: ${n}`);
-};
-$("slotDel").onclick = () => {
-  const n = $("slotSel").value, o = slotsGet();
-  if (!o[n]) return;
-  if (!confirm(`Slot „${n}“ löschen?`)) return;
-  delete o[n]; slotsSet(o); slotRefresh(); slotMsg(`Gelöscht: ${n}`);
-};
-$("slotExp").onclick = () => {
-  const b = new Blob([JSON.stringify(slotsGet(), null, 1)], {type: "application/json"});
-  const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "entwaesserung-slots.json"; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
-$("slotImpBtn").onclick = () => $("slotImp").click();
-$("slotImp").onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  const r = new FileReader();
-  r.onload = () => {
-    try {
-      const inc = JSON.parse(r.result), o = slotsGet(); let n = 0;
-      Object.keys(inc).forEach(k => { if (inc[k] && typeof inc[k] === "object" && inc[k].inputs) { o[k] = inc[k]; n++; } });
-      slotsSet(o); slotRefresh(); slotMsg(`${n} Slot(s) importiert.`);
-    } catch (err) { slotMsg("Datei ungültig."); }
-    e.target.value = "";
-  };
-  r.readAsText(f);
-};
-slotRefresh();
 
 
 /* ---------- Varianten 1-5 (schnelles Umschalten) ---------- */
-const VARS = "entw_app_variants_v1", NVAR = 6;
+const VARS = "entw_app_variants_v1", NVAR = 5;
 function varGet() { try { const v = JSON.parse(localStorage.getItem(VARS) || "null"); if (v && v.data) return v; } catch (e) {} return {active: 1, data: {}, names: {}}; }
-let VAR = varGet();
+let VAR = varGet(); if (!(VAR.active >= 1 && VAR.active <= 5)) VAR.active = 1;
 function varPersist() { try { localStorage.setItem(VARS, JSON.stringify(VAR)); } catch (e) {} }
 function varSaveActive() { VAR.data[VAR.active] = slotSnapshot(); varPersist(); }
 function varRender() {
@@ -491,3 +445,38 @@ function init() {
   recalc();
 }
 init();
+
+
+/* ---------- Spaltenbreiten per Ziehen ändern ---------- */
+function makeResizable(tb) {
+  tb.querySelectorAll("th").forEach(th => {
+    if (th.querySelector(".rz")) return;
+    const g = document.createElement("span"); g.className = "rz"; g.title = "Spaltenbreite ziehen (Doppelklick: zurücksetzen)";
+    th.appendChild(g);
+    g.addEventListener("dblclick", e => { e.stopPropagation(); const cg = tb.querySelector("colgroup.rzg"); if (cg) cg.remove(); tb.style.tableLayout = ""; tb.style.width = ""; });
+    g.addEventListener("mousedown", e => {
+      e.preventDefault(); e.stopPropagation();
+      const row = tb.tBodies[0] && tb.tBodies[0].rows[0]; if (!row) return;
+      let cg = tb.querySelector("colgroup.rzg");
+      if (!cg) {
+        cg = document.createElement("colgroup"); cg.className = "rzg";
+        const ws = Array.from(row.cells).map(td => td.getBoundingClientRect().width);
+        ws.forEach(w => { const cl = document.createElement("col"); cl.style.width = w + "px"; cg.appendChild(cl); });
+        tb.insertBefore(cg, tb.firstChild); tb.style.tableLayout = "fixed"; tb.style.width = ws.reduce((x, y) => x + y, 0) + "px";
+      }
+      const right = th.getBoundingClientRect().right;
+      let idx = 0, best = Infinity;
+      Array.from(row.cells).forEach((td, i) => { const d = Math.abs(td.getBoundingClientRect().right - right); if (d < best) { best = d; idx = i; } });
+      const col = cg.children[idx]; if (!col) return;
+      const x0 = e.clientX, w0 = parseFloat(col.style.width), t0 = parseFloat(tb.style.width);
+      const mv = ev => { const w = Math.max(24, w0 + ev.clientX - x0); col.style.width = w + "px"; tb.style.width = (t0 + w - w0) + "px"; };
+      const up = () => { document.removeEventListener("mousemove", mv); document.removeEventListener("mouseup", up); document.body.style.cursor = ""; };
+      document.body.style.cursor = "col-resize";
+      document.addEventListener("mousemove", mv); document.addEventListener("mouseup", up);
+    });
+  });
+}
+function scanTables() { document.querySelectorAll("main table").forEach(makeResizable); }
+let _rzT = null;
+new MutationObserver(() => { clearTimeout(_rzT); _rzT = setTimeout(scanTables, 50); }).observe(document.querySelector("main"), {childList: true, subtree: true});
+scanTables();
