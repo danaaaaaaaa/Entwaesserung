@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entwässerungsberechnung – Überflutungsnachweis DIN 1986-100</title>
-<link rel="stylesheet" href="style.css?v=20261204d">
+<link rel="stylesheet" href="style.css?v=20261204e">
 </head>
 <body>
 <header>
@@ -138,12 +138,13 @@
   </details>
   <canvas id="c22" height="340"></canvas>
   <button class="png" data-canvas="c22">Diagramm als PNG</button>
-  <h3>Erforderliches Volumen in Abhängigkeit von D</h3>
+  <h3>Erforderliches Volumen V<sub>RRR</sub> in Abhängigkeit von der Regendauer D</h3>
+  <details class="extra22"><summary>Weitere (nicht maßgebende) Jährlichkeiten informativ anzeigen</summary>
+    <div id="c22tsel" class="chkgrid"></div>
+    <button type="button" id="c22tselClear">Auswahl zurücksetzen</button>
+  </details>
   <canvas id="c22d" height="300"></canvas>
   <button class="png" data-canvas="c22d">Diagramm als PNG</button>
-  <h3>Maximales V<sub>RRR</sub> in Abhängigkeit von der Regendauer (alle Jährlichkeiten)</h3>
-  <canvas id="c22t" height="320"></canvas>
-  <button class="png" data-canvas="c22t">Diagramm als PNG</button>
 </section>
 
 <section id="sum" class="tab">
@@ -158,7 +159,7 @@
 <footer>
   <p>Hilfsmittel zur Vorbemessung. Die Ergebnisse sind vom Anwender gegen die Normtexte (DIN 1986-100:2016-12, DWA-A 117:2013, DWA-A 118:2006) zu prüfen. Keine Gewähr.</p>
 </footer>
-<script src="app.js?v=20261204d"></script>
-<script src="kostra-import.js?v=20261204d"></script>
+<script src="app.js?v=20261204e"></script>
+<script src="kostra-import.js?v=20261204e"></script>
 </body>
 </html>

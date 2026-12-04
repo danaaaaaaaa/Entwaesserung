@@ -291,7 +291,7 @@ function calc22() {
 }
 function render22() {
   const c = calc22();
-  if (!c.mx) { $("g22res").className = "result warn"; $("g22res").innerHTML = "Für T = " + c.T + " a fehlen Regenspenden in Tabelle 1."; drawChart($("c22"), {title: "Gl. 22", series: []}); drawChart($("c22d"), {title: "Gl. 22", series: []}); drawChart($("c22t"), {title: "Gl. 22", series: []}); window.__v22 = null; return; }
+  if (!c.mx) { $("g22res").className = "result warn"; $("g22res").innerHTML = "Für T = " + c.T + " a fehlen Regenspenden in Tabelle 1."; drawChart($("c22"), {title: "Gl. 22", series: []}); drawChart($("c22d"), {title: "Gl. 22", series: []}); window.__v22 = null; return; }
   $("g22res").className = "result";
   $("g22res").innerHTML = `A<sub>u</sub> = ${fmt(c.au, 1)} m², Q<sub>Dr</sub> = ${fmt(c.qdr, 2)} l/s, f<sub>Z</sub> = ${fmt(c.fz, 2)}, T = ${c.T} a<br>
    <b>maßgebend: V<sub>RRR</sub> = ${fmt(Math.max(c.mx.V, 0), 2)} m³ bei D = ${c.mx.d} min</b> (r = ${fmt(c.mx.r, 0)} l/(s·ha))` + (c.mx.V <= 0 ? "<br>Rechenwert ≤ 0: Drossel ≥ Zufluss, kein Rückhalteraum erforderlich." : "");
@@ -314,23 +314,38 @@ function render22() {
       const r = rv(c.T, d);
       if (!isFinite(r)) return;
       const sx = simulate(c.fz * c.au * r / 10000, c.fz * c.qdr, d);
-      ts22.series.push({name: `zurückzuhalten D = ${d} min (nicht maßgebend, max ${fmt(Math.max(sx.vmax, 0), 2)} m³)`, color: pal[k++ % pal.length], x: sx.t, y: sx.vs});
+      const col = pal[k++ % pal.length];
+      ts22.series.push({name: `anfallend D = ${d} min (nicht maßgebend)`, color: col, dash: [6, 4], width: 1.6, x: sx.t, y: sx.vin});
+      ts22.series.push({name: `zurückzuhalten D = ${d} min (nicht maßgebend, max ${fmt(Math.max(sx.vmax, 0), 2)} m³)`, color: col, x: sx.t, y: sx.vs});
     });
     if (k) ts22.title += " – zusätzlich: nicht maßgebende Dauern (informativ)";
   }
   drawChart($("c22"), ts22);
   const v = c.rows.filter(r => isFinite(r.V));
-  drawChart($("c22d"), {title: "Gl. 22 – V_RRR in Abhängigkeit von D", xlabel: "Regendauer D (min)", ylabel: "V_RRR (m³)", zeroY: true, trimX: true,
-    series: [{name: "V_RRR", color: "#d62728", x: v.map(r => r.d), y: v.map(r => Math.max(r.V, 0)), points: true}], nonNeg: true, marker: {x: c.mx.d, y: c.mx.V, label: "max bei D = " + c.mx.d + " min"}});
-  const pal = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#17becf"];
-  const serT = [];
-  T_LIST.forEach((t, k) => {
-    const rr = D_LIST.map(d => { const r = rv(t, d); return {d, V: c.au * r / 10000 * d * c.fz * 0.06 - d * c.fz * c.qdr * 0.06}; }).filter(q => isFinite(q.V));
-    if (!rr.length) return;
-    const m = rr.reduce((x, y) => y.V > x.V ? y : x);
-    serT.push({name: `T = ${t} a (max ${fmt(Math.max(m.V, 0), 1)} m³ bei ${m.d} min)`, color: pal[k % pal.length], x: rr.map(q => q.d), y: rr.map(q => Math.max(q.V, 0)), points: true});
-  });
-  drawChart($("c22t"), {title: "Gl. 22 – V_RRR über Regendauer D, alle Jährlichkeiten (Maximum je Kurve in Legende)", xlabel: "Regendauer D (min)", ylabel: "V_RRR (m³)", zeroY: true, nonNeg: true, trimX: true, series: serT});
+  const serD = [{name: `T = ${c.T} a (gewählt)`, color: "#d62728", x: v.map(r => r.d), y: v.map(r => Math.max(r.V, 0)), points: true}];
+  const tBox = $("c22tsel");
+  if (tBox) {
+    if (!tBox.dataset.built) {
+      tBox.innerHTML = T_LIST.map(t => `<label class="chk"><input type="checkbox" value="${t}"> T = ${t} a</label>`).join(" ");
+      tBox.dataset.built = "1";
+      tBox.addEventListener("change", () => render22());
+      const clr = $("c22tselClear"); if (clr) clr.addEventListener("click", () => { tBox.querySelectorAll("input").forEach(i => i.checked = false); render22(); });
+    }
+    const palT = ["#1f77b4", "#ff7f0e", "#2ca02c", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#17becf", "#bcbd22"];
+    let kt = 0, extraT = false;
+    tBox.querySelectorAll("input:checked").forEach(inp => {
+      const t = Number(inp.value);
+      if (t === c.T) return;
+      const rr = D_LIST.map(d => { const r = rv(t, d); return {d, V: c.au * r / 10000 * d * c.fz * 0.06 - d * c.fz * c.qdr * 0.06}; }).filter(q => isFinite(q.V));
+      if (!rr.length) return;
+      const m = rr.reduce((x, y) => y.V > x.V ? y : x);
+      serD.push({name: `T = ${t} a (nicht maßgebend, max ${fmt(Math.max(m.V, 0), 1)} m³ bei ${m.d} min)`, color: palT[kt++ % palT.length], width: 1.6, x: rr.map(q => q.d), y: rr.map(q => Math.max(q.V, 0)), points: true});
+      extraT = true;
+    });
+    window.__c22dExtra = extraT;
+  }
+  drawChart($("c22d"), {title: "Gl. 22 – V_RRR in Abhängigkeit von D" + (serD.length > 1 ? " – zusätzlich: weitere Jährlichkeiten (informativ)" : ""), xlabel: "Regendauer D (min)", ylabel: "V_RRR (m³)", zeroY: true, trimX: true,
+    series: serD, nonNeg: true, marker: {x: c.mx.d, y: Math.max(c.mx.V, 0), label: "max bei D = " + c.mx.d + " min (T = " + c.T + " a)"}});
 }
 
 /* ---------- 5 Gesamt ---------- */
