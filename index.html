@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entwässerungsberechnung – Überflutungsnachweis DIN 1986-100</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261204d">
 </head>
 <body>
 <header>
@@ -132,11 +132,18 @@
   <p class="note">f<sub>A</sub> = 1,0 (vernachlässigt, DIN 1986-100 Anm. 1). Maßgebend ist die Dauerstufe mit dem größten Volumen. Q<sub>Dr</sub> in der Regel als arithmetisches Mittel zwischen dem Abfluss bei Speicherbeginn und bei Vollfüllung. Wird eine Drosselabflussspende in l/(s·ha) vorgegeben, ist sie mit der Bezugsfläche zu multiplizieren.</p>
   <div class="result" id="g22res"></div>
   <h3>Rückhaltevolumen über die Zeit (maßgebendes D)</h3>
+  <details class="extra22"><summary>Weitere (nicht maßgebende) Regendauern informativ anzeigen</summary>
+    <div id="c22extra" class="chkgrid"></div>
+    <button type="button" id="c22extraClear">Auswahl zurücksetzen</button>
+  </details>
   <canvas id="c22" height="340"></canvas>
   <button class="png" data-canvas="c22">Diagramm als PNG</button>
   <h3>Erforderliches Volumen in Abhängigkeit von D</h3>
   <canvas id="c22d" height="300"></canvas>
   <button class="png" data-canvas="c22d">Diagramm als PNG</button>
+  <h3>Maximales V<sub>RRR</sub> in Abhängigkeit von der Regendauer (alle Jährlichkeiten)</h3>
+  <canvas id="c22t" height="320"></canvas>
+  <button class="png" data-canvas="c22t">Diagramm als PNG</button>
 </section>
 
 <section id="sum" class="tab">
@@ -151,7 +158,7 @@
 <footer>
   <p>Hilfsmittel zur Vorbemessung. Die Ergebnisse sind vom Anwender gegen die Normtexte (DIN 1986-100:2016-12, DWA-A 117:2013, DWA-A 118:2006) zu prüfen. Keine Gewähr.</p>
 </footer>
-<script src="app.js"></script>
-<script src="kostra-import.js"></script>
+<script src="app.js?v=20261204d"></script>
+<script src="kostra-import.js?v=20261204d"></script>
 </body>
 </html>

@@ -179,6 +179,7 @@ function kParse(raw) {
   const unitRe = "(min\\.?|minuten|std\\.?|stunden?|h|tage?|tag|d)";
   const il = kInterleaved(lines.join(" "));
   if (il) {
+    warnings.unshift('Import-Version 2 (Rekonstruktion h/r) aktiv.');
     tables.push(il.h, il.r); il.notes.forEach(n => warnings.push(n));
     const miss = K_D_SET.filter(d => !il.h.rows[d]);
     if (miss.length) warnings.push('Nicht erkannte Dauerstufen (min): ' + miss.join(', ') + ' – bitte im Textfeld ergänzen (je Zeile: D, [Std], 18 Werte h/r im Wechsel).');
@@ -241,9 +242,9 @@ function kParse(raw) {
 /* ---------- Anzeige ---------- */
 function kRenderTable(res, key, title, dec) {
   const hd = res.H || {}, rr = res.R || {};
-  let h = `<h4>Bemessungsniederschlagswerte h<sub>N</sub> in mm und Regenspenden r<sub>N</sub> in l/(s·ha)</h4><div class="tablewrap"><table class="ktab"><tr><th rowspan="2">Dauerstufe D</th>${res.Ts.map(t => `<th colspan="2">T = ${t} a</th>`).join("")}</tr><tr>${res.Ts.map(() => `<th>h<sub>N</sub> [mm]</th><th>r<sub>N</sub> [l/(s·ha)]</th>`).join("")}</tr>`;
+  let h = `<h4>Bemessungsniederschlagswerte h<sub>N</sub> in mm und Regenspenden r<sub>N</sub> in l/(s·ha)</h4><div class="tablewrap"><table class="ktab"><tr><th colspan="3">Dauerstufe D</th>${res.Ts.map(t => `<th colspan="2">T = ${t} a</th>`).join("")}</tr><tr><th>Anzeige</th><th>min</th><th>Std</th>${res.Ts.map(() => `<th>h<sub>N</sub> [mm]</th><th>r<sub>N</sub> [l/(s·ha)]</th>`).join("")}</tr>`;
   res.Dl.forEach(d => {
-    h += `<tr><th>${kDlabel(d)}</th>` + res.Ts.map(t => {
+    h += `<tr><th>${kDlabel(d)}</th><td class="dunit">${d}</td><td class="dunit">${d >= 60 ? fmt(d / 60, (d % 60 ? 1 : 0)).replace(/,0$/, "") : ""}</td>` + res.Ts.map(t => {
       const cls = res.bad[t + "_" + d] ? "bad" : "";
       const vh = hd[t] && hd[t][d], vr = rr[t] && rr[t][d];
       return `<td class="${cls}">${vh === undefined ? "–" : fmt(vh, 1)}</td><td class="${cls}">${vr === undefined ? "–" : fmt(vr, 1)}</td>`;

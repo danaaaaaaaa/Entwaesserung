@@ -115,11 +115,13 @@ function drawChart(cv, o) {
   let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
   all.forEach(s => { s.x.forEach(v => { xmin = Math.min(xmin, v); xmax = Math.max(xmax, v); }); s.y.forEach(v => { ymin = Math.min(ymin, v); ymax = Math.max(ymax, v); }); });
   if (o.zeroY) ymin = Math.min(ymin, 0);
+  if (o.nonNeg) ymin = 0;
   if (ymax === ymin) ymax = ymin + 1;
   if (xmax === xmin) xmax = xmin + 1;
   const niceStep = (a, b, n) => { const raw = Math.max((b - a) / n, 1e-9), p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; };
   const sy = niceStep(ymin, ymax, 6), sx = niceStep(xmin, xmax, 8);
-  ymax = Math.ceil(ymax / sy) * sy; ymin = Math.floor(ymin / sy) * sy;
+  ymax = Math.ceil(ymax / sy) * sy; ymin = o.nonNeg ? 0 : Math.floor(ymin / sy) * sy;
+  if (ymax <= ymin) ymax = ymin + sy;
   const X = v => L + (v - xmin) / (xmax - xmin) * (W - L - R), Y = v => H - B - (v - ymin) / (ymax - ymin) * (H - B - T);
   c.strokeStyle = "#e1e7ee"; c.fillStyle = "#4a5968"; c.font = "11px sans-serif"; c.lineWidth = 1;
   for (let y = ymin; y <= ymax + 1e-9; y += sy) { c.beginPath(); c.moveTo(L, Y(y)); c.lineTo(W - R, Y(y)); c.stroke(); c.textAlign = "right"; c.fillText(fmt(y, sy < 1 ? 2 : sy < 10 ? 1 : 0), L - 5, Y(y) + 4); }
@@ -277,16 +279,46 @@ function calc22() {
 }
 function render22() {
   const c = calc22();
-  if (!c.mx) { $("g22res").className = "result warn"; $("g22res").innerHTML = "Für T = " + c.T + " a fehlen Regenspenden in Tabelle 1."; drawChart($("c22"), {title: "Gl. 22", series: []}); drawChart($("c22d"), {title: "Gl. 22", series: []}); window.__v22 = null; return; }
+  if (!c.mx) { $("g22res").className = "result warn"; $("g22res").innerHTML = "Für T = " + c.T + " a fehlen Regenspenden in Tabelle 1."; drawChart($("c22"), {title: "Gl. 22", series: []}); drawChart($("c22d"), {title: "Gl. 22", series: []}); drawChart($("c22t"), {title: "Gl. 22", series: []}); window.__v22 = null; return; }
   $("g22res").className = "result";
   $("g22res").innerHTML = `A<sub>u</sub> = ${fmt(c.au, 1)} m², Q<sub>Dr</sub> = ${fmt(c.qdr, 2)} l/s, f<sub>Z</sub> = ${fmt(c.fz, 2)}, T = ${c.T} a<br>
    <b>maßgebend: V<sub>RRR</sub> = ${fmt(Math.max(c.mx.V, 0), 2)} m³ bei D = ${c.mx.d} min</b> (r = ${fmt(c.mx.r, 0)} l/(s·ha))` + (c.mx.V <= 0 ? "<br>Rechenwert ≤ 0: Drossel ≥ Zufluss, kein Rückhalteraum erforderlich." : "");
   window.__v22 = c;
   const sim = simulate(c.fz * c.au * c.mx.r / 10000, c.fz * c.qdr, c.mx.d);
-  drawChart($("c22"), timeSeries(`Gl. 22 – Blockregen D = ${c.mx.d} min, T = ${c.T} a, Drossel ${fmt(c.qdr, 1)} l/s (inkl. f_Z)`, sim, c.mx.d));
+  const ts22 = timeSeries(`Gl. 22 – Blockregen D = ${c.mx.d} min, T = ${c.T} a, Drossel ${fmt(c.qdr, 1)} l/s (inkl. f_Z)`, sim, c.mx.d);
+  const extraBox = $("c22extra");
+  if (extraBox) {
+    if (!extraBox.dataset.built) {
+      extraBox.innerHTML = D_LIST.map(d => `<label class="chk"><input type="checkbox" value="${d}"> ${d} min</label>`).join(" ");
+      extraBox.dataset.built = "1";
+      extraBox.addEventListener("change", () => render22());
+      const clr = $("c22extraClear"); if (clr) clr.addEventListener("click", () => { extraBox.querySelectorAll("input").forEach(i => i.checked = false); render22(); });
+    }
+    const pal = ["#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf", "#ff7f0e", "#393b79", "#637939", "#843c39"];
+    let k = 0;
+    extraBox.querySelectorAll("input:checked").forEach(inp => {
+      const d = Number(inp.value);
+      if (d === c.mx.d) return;
+      const r = rv(c.T, d);
+      if (!isFinite(r)) return;
+      const sx = simulate(c.fz * c.au * r / 10000, c.fz * c.qdr, d);
+      ts22.series.push({name: `zurückzuhalten D = ${d} min (nicht maßgebend, max ${fmt(Math.max(sx.vmax, 0), 2)} m³)`, color: pal[k++ % pal.length], x: sx.t, y: sx.vs});
+    });
+    if (k) ts22.title += " – zusätzlich: nicht maßgebende Dauern (informativ)";
+  }
+  drawChart($("c22"), ts22);
   const v = c.rows.filter(r => isFinite(r.V));
   drawChart($("c22d"), {title: "Gl. 22 – V_RRR in Abhängigkeit von D", xlabel: "Regendauer D (min)", ylabel: "V_RRR (m³)", zeroY: true,
-    series: [{name: "V_RRR", color: "#d62728", x: v.map(r => r.d), y: v.map(r => r.V), points: true}], marker: {x: c.mx.d, y: c.mx.V, label: "max bei D = " + c.mx.d + " min"}});
+    series: [{name: "V_RRR", color: "#d62728", x: v.map(r => r.d), y: v.map(r => Math.max(r.V, 0)), points: true}], nonNeg: true, marker: {x: c.mx.d, y: c.mx.V, label: "max bei D = " + c.mx.d + " min"}});
+  const pal = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#17becf"];
+  const serT = [];
+  T_LIST.forEach((t, k) => {
+    const rr = D_LIST.map(d => { const r = rv(t, d); return {d, V: c.au * r / 10000 * d * c.fz * 0.06 - d * c.fz * c.qdr * 0.06}; }).filter(q => isFinite(q.V));
+    if (!rr.length) return;
+    const m = rr.reduce((x, y) => y.V > x.V ? y : x);
+    serT.push({name: `T = ${t} a (max ${fmt(Math.max(m.V, 0), 1)} m³ bei ${m.d} min)`, color: pal[k % pal.length], x: rr.map(q => q.d), y: rr.map(q => Math.max(q.V, 0)), points: true});
+  });
+  drawChart($("c22t"), {title: "Gl. 22 – V_RRR über Regendauer D, alle Jährlichkeiten (Maximum je Kurve in Legende)", xlabel: "Regendauer D (min)", ylabel: "V_RRR (m³)", zeroY: true, nonNeg: true, series: serT});
 }
 
 /* ---------- 5 Gesamt ---------- */

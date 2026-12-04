@@ -59,3 +59,7 @@ th,nav button,button,.filebtn{white-space:nowrap}
 .rowdel{background:none;border:none;color:#d62728;font-size:20px;font-weight:bold;line-height:1;cursor:pointer;padding:0 8px}
 .rowdel:hover{background:#fdecea;border-radius:4px}
 .delcell{text-align:center;width:36px}
+
+.ktab td.dunit{background:#e8eef7;font-weight:600;text-align:right;white-space:nowrap}
+
+.extra22{margin:6px 0 10px}.extra22 summary{cursor:pointer;font-weight:600}.chkgrid{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0}.chk{white-space:nowrap;font-weight:normal}.chk input{width:auto}
