@@ -113,24 +113,28 @@ $("rainPasteBtn").onclick = () => {
 
 /* ---------- Hilfsfunktionen Simulation / Diagramm ---------- */
 // Blockregen der Dauer D (min): Zufluss Qzu (l/s) während D, konstante Drossel/Abfluss Qab (l/s).
-function simulate(Qzu, Qab, Dmin, dt = 5, Qgw = 0) {
-  const Dsec = Dmin * 60; dt = Math.max(dt, Dsec / 300); const t = [0], vin = [0], vgw = [0], vout = [0], vs = [0];
+// Grundwasserzufluss-Dauer: Tgw in s (Infinity/leer = unbegrenzt); GW-Volumen innerhalb der Regendauer D (m³)
+function gwEnd(days) { const d = Number(days); return d > 0 ? d * 86400 : Infinity; }
+function gwV(qgw, tg, dMin) { return Math.max(qgw || 0, 0) * Math.min(dMin * 60, tg === undefined ? Infinity : tg) / 1000; }
+function simulate(Qzu, Qab, Dmin, dt = 5, Qgw = 0, Tgw = Infinity) {
+  const Dsec = Dmin * 60; if (Tgw === undefined || Tgw === null || !(Tgw > 0)) Tgw = Infinity;
+  dt = Math.max(dt, Dsec / 300); if (isFinite(Tgw)) dt = Math.max(dt, Tgw / 3000); const t = [0], vin = [0], vgw = [0], vout = [0], vs = [0];
   let S = 0, cin = 0, cgw = 0, cout = 0, time = 0;
-  const maxT = Math.max(Dsec * 30, 36000);
+  const maxT = Math.max(Dsec * 30, 36000) + (isFinite(Tgw) ? Tgw : 0);
   while (time < maxT) {
     // Bei gefülltem Speicher und QGW >= Qab ist nach Regenende keine Entleerung möglich;
     // nicht mit einer willkürlichen Simulationsdauer ein scheinbares Maximum erzeugen.
-    if (time >= Dsec && S > 1e-9 && Qgw > 0 && Qgw >= Qab) {
+    if (time >= Dsec && S > 1e-9 && Qgw > 0 && Qgw >= Qab && !isFinite(Tgw)) {
       return {t, vin, vgw, vout, vs, vmax: Math.max(...vs), noDrain: true};
     }
     const wet = time < Dsec;
     const rainIn = wet ? Qzu * dt : 0;
-    const gwIn = Math.max(Qgw, 0) * dt;                      // constant groundwater inflow, including drawdown
+    const gwIn = (time < Tgw ? Math.max(Qgw, 0) : 0) * dt;                      // constant groundwater inflow, including drawdown
     const inflow = rainIn + gwIn;                            // l, rainfall over D plus persistent groundwater
     const out = Math.min(Qab * dt, S + inflow);              // l
     S += inflow - out; cin += inflow; cgw += gwIn; cout += out; time += dt;
     t.push(time / 60); vin.push(cin / 1000); vgw.push(cgw / 1000); vout.push(cout / 1000); vs.push(S / 1000);
-    if (time >= Dsec && S <= 1e-9) break;
+    if (time >= Dsec && time >= Tgw && S <= 1e-9) break;
   }
   return {t, vin, vgw, vout, vs, vmax: Math.max(...vs), noDrain: false};
 }
@@ -265,14 +269,14 @@ function render19() {
 /* ---------- 3 Gl. 20 / 21 ---------- */
 function calc20() {
   const aD = num($("aDach").value), aF = num($("aFaG").value), cD = num($("csDach").value), cF = num($("csFaG").value), aG = aD + aF;
-  const qgw = Math.max(num($("gwq").value) || 0, 0);
+  const qgw = Math.max(num($("gwq").value) || 0, 0), tgw = gwEnd(num($("gwd").value));
   const rows = D_LIST.map(d => {
     const r30 = rv(30, d), r2 = rv(2, d);
     const Qzu = r30 * aG / 10000, Qab = (r2 * aD * cD + r2 * aF * cF) / 10000;
-    const V20 = (Qzu - Qab + qgw) * d * 60 / 1000;
+    const V20 = (Qzu - Qab) * d * 60 / 1000 + gwV(qgw, tgw, d);
     return {d, r30, r2, V20, Qzu, Qab, qgw};
   });
-  return {rows, aG, aD, aF, cD, cF, qgw};
+  return {rows, aG, aD, aF, cD, cF, qgw, tgw};
 }
 function render20() {
   const c = calc20(), D = num($("d20").value), qv = num($("qvoll").value);
@@ -286,7 +290,7 @@ function render20() {
       <b>V<sub>Rück</sub> inkl. Grundwasser = ${fmt(Math.max(row.V20, 0), 2)} m³</b> ${row.V20 < 0 ? "(Rechenwert negativ → kein Rückhaltebedarf)" : ""}`;
     $("g20res").className = "result";
   }
-  const v21 = [5, 10, 15].map(d => { const r30 = rv(30, d); return {d, r30, V: (r30 * c.aG / 10000 + c.qgw - qv) * d * 60 / 1000}; });
+  const v21 = [5, 10, 15].map(d => { const r30 = rv(30, d); return {d, r30, V: (r30 * c.aG / 10000 - qv) * d * 60 / 1000 + gwV(c.qgw, c.tgw, d)}; });
   const ok21 = v21.every(x => isFinite(x.V));
   if (ok21 && isFinite(qv)) {
     const mx = v21.reduce((a, b) => b.V > a.V ? b : a);
@@ -298,15 +302,15 @@ function render20() {
 
   // Gl. 20: Zeit-Diagramm
   if (row && isFinite(row.V20)) {
-    drawChart($("c20"), timeSeries(`Gl. 20 – Blockregen D = ${D} min, T = 30 a (Zufluss) / Abfluss aus T = 2 a`, simulate(row.Qzu, row.Qab, D, 5, c.qgw), D));
+    drawChart($("c20"), timeSeries(`Gl. 20 – Blockregen D = ${D} min, T = 30 a (Zufluss) / Abfluss aus T = 2 a`, simulate(row.Qzu, row.Qab, D, 5, c.qgw, c.tgw), D));
   } else drawChart($("c20"), {title: "Gl. 20", series: []});
   if (window.__v21) {
-    const m = window.__v21, sim = simulate(m.r30 * c.aG / 10000, qv, m.d, 5, c.qgw);
+    const m = window.__v21, sim = simulate(m.r30 * c.aG / 10000, qv, m.d, 5, c.qgw, c.tgw);
     drawChart($("c21"), timeSeries(`Gl. 21 – Blockregen D = ${m.d} min, T = 30 a, Q_voll = ${fmt(qv, 1)} l/s`, sim, m.d));
   } else drawChart($("c21"), {title: "Gl. 21", series: []});
   const ds = c.rows.filter(r => isFinite(r.V20) && r.d <= 120);
   const c20dSeries = [{name: "Gl. 20 inkl. Grundwasser", color: "#d62728", x: ds.map(r => r.d), y: ds.map(r => Math.max(r.V20, 0)), points: true}];
-  if (c.qgw > 0) c20dSeries.push({name: "Grundwasseranteil", color: "#9467bd", dash: [6, 4], x: ds.map(r => r.d), y: ds.map(r => c.qgw * r.d * 60 / 1000)});
+  if (c.qgw > 0) c20dSeries.push({name: "Grundwasseranteil", color: "#9467bd", dash: [6, 4], x: ds.map(r => r.d), y: ds.map(r => gwV(c.qgw, c.tgw, r.d))});
   if (window.__v21 || true) {
     c20dSeries.push({name: "Gl. 21 inkl. Grundwasser (D = 5/10/15)", color: "#ff7f0e", x: v21.filter(x => isFinite(x.V)).map(x => x.d), y: v21.filter(x => isFinite(x.V)).map(x => Math.max(x.V, 0)), points: true, dash: [5, 4]});
   }
@@ -334,11 +338,11 @@ function buildAuTable() {
 $("auAdd").onclick = () => { areas.push({n: "Fläche " + (areas.length + 1), A: 0, C: 0.9}); buildAuTable(); save(); recalc(); };
 const Au = () => areas.reduce((s, a) => s + num(a.A) * num(a.C), 0);
 function calc22() {
-  const T = num($("t22").value), qdr = num($("qdr").value), fz = num($("fz").value), au = Au(), qgw = Math.max(num($("gwq22").value) || 0, 0);
-  const rows = D_LIST.map(d => { const r = rv(T, d); return {d, r, V: au * r / 10000 * d * fz * 0.06 - d * fz * qdr * 0.06 + d * qgw * 0.06}; });
+  const T = num($("t22").value), qdr = num($("qdr").value), fz = num($("fz").value), au = Au(), qgw = Math.max(num($("gwq22").value) || 0, 0), tgw = gwEnd(num($("gwd22").value));
+  const rows = D_LIST.map(d => { const r = rv(T, d); return {d, r, V: au * r / 10000 * d * fz * 0.06 - d * fz * qdr * 0.06 + gwV(qgw, tgw, d)}; });
   const valid = rows.filter(r => isFinite(r.V));
   const mx = valid.length ? valid.reduce((a, b) => b.V > a.V ? b : a) : null;
-  return {T, qdr, fz, au, qgw, rows, mx};
+  return {T, qdr, fz, au, qgw, tgw, rows, mx};
 }
 function render22() {
   const c = calc22();
@@ -347,7 +351,7 @@ function render22() {
   $("g22res").innerHTML = `A<sub>u</sub> = ${fmt(c.au, 1)} m², Q<sub>Dr</sub> = ${fmt(c.qdr, 2)} l/s, f<sub>Z</sub> = ${fmt(c.fz, 2)}, T = ${c.T} a<br>
    <b>maßgebend: V<sub>RRR</sub> = ${fmt(Math.max(c.mx.V, 0), 2)} m³ bei D = ${c.mx.d} min</b> (T = ${c.T} a, r = ${fmt(c.mx.r, 1)} l/(s·ha))<br>Regenzufluss: Q<sub>Regen</sub> = ${fmt(c.au * c.mx.r / 10000, 2)} l/s; V<sub>Regen</sub> = ${fmt(c.au * c.mx.r / 10000 * c.mx.d * 60 / 1000, 3)} m³. Zusätzlich Q<sub>GW</sub> = ${fmt(c.qgw, 2)} l/s; V<sub>GW</sub> = ${fmt(c.qgw * c.mx.d * 60 / 1000, 3)} m³ über D = ${c.mx.d} min. Im Gl.-22-Zeitmodell mit f<sub>Z</sub>: Regenzufluss = ${fmt(c.fz * c.au * c.mx.r / 10000, 2)} l/s; Q<sub>GW</sub> bleibt unskaliert.` + (c.mx.V <= 0 ? "<br>Rechenwert ≤ 0: Drossel ≥ Zufluss, kein Rückhalteraum erforderlich." : "") + (c.qgw > 0 && c.qgw >= c.fz * c.qdr ? "<br><b>Hinweis:</b> Q<sub>GW</sub> ≥ modelliertem Drosselabfluss f<sub>Z</sub>·Q<sub>Dr</sub>; bei vorhandenem Speicherinhalt ist keine Entleerung möglich. Der Bemessungswert gilt für die Dauerstufe D, ein dauerhaft erforderliches Volumen lässt sich daraus nicht ableiten." : "");
   window.__v22 = c;
-  const sim = simulate(c.fz * c.au * c.mx.r / 10000, c.fz * c.qdr, c.mx.d, 5, c.qgw);
+  const sim = simulate(c.fz * c.au * c.mx.r / 10000, c.fz * c.qdr, c.mx.d, 5, c.qgw, c.tgw);
   const ts22 = timeSeries(`Gl. 22 – Blockregen D = ${c.mx.d} min, T = ${c.T} a, Drossel ${fmt(c.qdr, 1)} l/s (inkl. f_Z)`, sim, c.mx.d);
   const extraBox = $("c22extra");
   if (extraBox) {
@@ -364,7 +368,7 @@ function render22() {
       if (d === c.mx.d) return;
       const r = rv(c.T, d);
       if (!isFinite(r)) return;
-      const sx = simulate(c.fz * c.au * r / 10000, c.fz * c.qdr, d, 5, c.qgw);
+      const sx = simulate(c.fz * c.au * r / 10000, c.fz * c.qdr, d, 5, c.qgw, c.tgw);
       const col = pal[k++ % pal.length];
       ts22.series.push({name: `Zufluss gesamt D = ${d} min`, color: col, dash: [6, 4], width: 1.6, x: sx.t, y: sx.vin});
       if (c.qgw > 0) ts22.series.push({name: `Grundwasser D = ${d} min`, color: "#9467bd", dash: [2, 4], width: 1.6, x: sx.t, y: sx.vgw});
@@ -388,7 +392,7 @@ function render22() {
     tBox.querySelectorAll("input:checked").forEach(inp => {
       const t = Number(inp.value);
       if (t === c.T) return;
-      const rr = D_LIST.map(d => { const r = rv(t, d); return {d, V: c.au * r / 10000 * d * c.fz * 0.06 - d * c.fz * c.qdr * 0.06 + d * c.qgw * 0.06}; }).filter(q => isFinite(q.V));
+      const rr = D_LIST.map(d => { const r = rv(t, d); return {d, V: c.au * r / 10000 * d * c.fz * 0.06 - d * c.fz * c.qdr * 0.06 + gwV(c.qgw, c.tgw, d)}; }).filter(q => isFinite(q.V));
       if (!rr.length) return;
       const m = rr.reduce((x, y) => y.V > x.V ? y : x);
       serD.push({name: `T = ${t} a (nicht maßgebend, max ${fmt(Math.max(m.V, 0), 1)} m³ bei ${m.d} min)`, color: palT[kt++ % palT.length], width: 1.6, x: rr.map(q => q.d), y: rr.map(q => Math.max(q.V, 0)), points: true});
@@ -399,7 +403,7 @@ function render22() {
   if (c.qgw > 0) {
     const gwRows = c.rows.filter(r => isFinite(r.r));
     serD.push({name: "Grundwasseranteil (nicht mit f_Z skaliert)", color: "#9467bd", dash: [6, 4], width: 1.8,
-      x: gwRows.map(r => r.d), y: gwRows.map(r => c.qgw * r.d * 0.06), points: true});
+      x: gwRows.map(r => r.d), y: gwRows.map(r => gwV(c.qgw, c.tgw, r.d)), points: true});
   }
   drawChart($("c22d"), {title: "Gl. 22 – V_RRR in Abhängigkeit von D" + (serD.length > 1 ? " – zusätzlich: weitere Jährlichkeiten (informativ)" : ""), xlabel: "Regendauer D (min)", ylabel: "V_RRR (m³)", zeroY: true, trimX: true,
     series: serD, nonNeg: true, marker: {x: c.mx.d, y: Math.max(c.mx.V, 0), label: "max bei D = " + c.mx.d + " min (T = " + c.T + " a)"}});
@@ -418,9 +422,9 @@ function renderSum() {
    <tr><td><b>maßgebend (Maximum)</b></td><td><b>${fmt(vg)}</b></td></tr></table>`;
   // Gesamtdiagramm: drei Kurven der zurückzuhaltenden Volumen über die Zeit
   const series = [], cols = ["#d62728", "#ff7f0e", "#1f77b4"];
-  if (window.__v20) { const g = calc20(), s = simulate(window.__v20.Qzu, window.__v20.Qab, window.__v20.d, 5, g.qgw); series.push({name: "Gl. 20 – zurückzuhalten", color: cols[0], x: s.t, y: s.vs}); if (g.qgw > 0) series.push({name: "Gl. 20 – Grundwasser kumuliert", color: "#9467bd", dash: [6, 4], x: s.t, y: s.vgw}); }
-  if (window.__v21) { const g = calc20(), s = simulate(window.__v21.r30 * g.aG / 10000, num($("qvoll").value), window.__v21.d, 5, g.qgw); series.push({name: "Gl. 21 – zurückzuhalten", color: cols[1], x: s.t, y: s.vs}); if (g.qgw > 0) series.push({name: "Gl. 21 – Grundwasser kumuliert", color: "#8e44ad", dash: [2, 4], x: s.t, y: s.vgw}); }
-  if (window.__v22) { const c = window.__v22, s = simulate(c.fz * c.au * c.mx.r / 10000, c.fz * c.qdr, c.mx.d, 5, c.qgw); series.push({name: "Gl. 22 – zurückzuhalten", color: cols[2], x: s.t, y: s.vs}); if (c.qgw > 0) series.push({name: "Gl. 22 – Grundwasser kumuliert", color: "#7d3c98", dash: [3, 4], x: s.t, y: s.vgw}); }
+  if (window.__v20) { const g = calc20(), s = simulate(window.__v20.Qzu, window.__v20.Qab, window.__v20.d, 5, g.qgw, g.tgw); series.push({name: "Gl. 20 – zurückzuhalten", color: cols[0], x: s.t, y: s.vs}); if (g.qgw > 0) series.push({name: "Gl. 20 – Grundwasser kumuliert", color: "#9467bd", dash: [6, 4], x: s.t, y: s.vgw}); }
+  if (window.__v21) { const g = calc20(), s = simulate(window.__v21.r30 * g.aG / 10000, num($("qvoll").value), window.__v21.d, 5, g.qgw, g.tgw); series.push({name: "Gl. 21 – zurückzuhalten", color: cols[1], x: s.t, y: s.vs}); if (g.qgw > 0) series.push({name: "Gl. 21 – Grundwasser kumuliert", color: "#8e44ad", dash: [2, 4], x: s.t, y: s.vgw}); }
+  if (window.__v22) { const c = window.__v22, s = simulate(c.fz * c.au * c.mx.r / 10000, c.fz * c.qdr, c.mx.d, 5, c.qgw, c.tgw); series.push({name: "Gl. 22 – zurückzuhalten", color: cols[2], x: s.t, y: s.vs}); if (c.qgw > 0) series.push({name: "Gl. 22 – Grundwasser kumuliert", color: "#7d3c98", dash: [3, 4], x: s.t, y: s.vgw}); }
   drawChart($("cs"), {title: "Zurückzuhaltende Regenwasservolumina über die Zeit", xlabel: "Zeit t (min)", ylabel: "Rückhaltevolumen (m³)", zeroY: true, series});
 }
 $("printBtn").onclick = () => window.print();
