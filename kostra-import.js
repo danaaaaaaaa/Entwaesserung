@@ -242,7 +242,7 @@ function kParse(raw) {
 /* ---------- Anzeige ---------- */
 function kRenderTable(res, key, title, dec) {
   const hd = res.H || {}, rr = res.R || {};
-  let h = `<h4>Bemessungsniederschlagswerte h<sub>N</sub> in mm und Regenspenden r<sub>N</sub> in l/(s·ha)</h4><div class="tablewrap"><table class="ktab"><tr><th colspan="3">Dauerstufe D</th>${res.Ts.map(t => `<th colspan="2">T = ${t} a</th>`).join("")}</tr><tr><th>Anzeige</th><th>min</th><th>Std</th>${res.Ts.map(() => `<th>h<sub>N</sub> [mm]</th><th>r<sub>N</sub> [l/(s·ha)]</th>`).join("")}</tr>`;
+  let h = `<h4>Bemessungsniederschlagshöhe h<sub>N</sub> [mm] und Regenspende r<sub>N</sub> [l/(s·ha)]</h4><div class="tablewrap"><table class="ktab"><tr><th colspan="3">Dauerstufe D</th>${res.Ts.map(t => `<th colspan="2">T = ${t} a</th>`).join("")}</tr><tr><th>Anzeige</th><th>min</th><th>Std</th>${res.Ts.map(() => `<th>h<sub>N</sub> [mm]</th><th>r<sub>N</sub> [l/(s·ha)]</th>`).join("")}</tr>`;
   res.Dl.forEach(d => {
     h += `<tr><th>${kDlabel(d)}</th><td class="dunit">${d}</td><td class="dunit">${d >= 60 ? fmt(d / 60, (d % 60 ? 1 : 0)).replace(/,0$/, "") : ""}</td>` + res.Ts.map(t => {
       const cls = res.bad[t + "_" + d] ? "bad" : "";
@@ -275,8 +275,8 @@ function kComposeOrt() {
 function kApply() {
   const res = kLast; if (!res || !res.R) return;
   const f = 1 + (kNum($("kUC").value) || 0) / 100;
-  rain = {};
-  res.Ts.forEach(t => { rain[t] = {}; res.Dl.forEach(d => { const v = res.R[t][d]; if (v !== undefined) rain[t][d] = kRound(v * f, 1); }); });
+  rain = {}; rainH = {};
+  res.Ts.forEach(t => { rain[t] = {}; rainH[t] = {}; res.Dl.forEach(d => { const v = res.R[t][d]; if (v !== undefined) rain[t][d] = kRound(v * f, 1); const hv = res.H && res.H[t] && res.H[t][d]; if (hv !== undefined) rainH[t][d] = kRound(hv * f, 1); else if (v !== undefined) rainH[t][d] = kRound(v * f * 60 * d / 10000, 1); }); });
   kComposeOrt(); buildRainTable(); save(); recalc();
   kStatus(`Übernommen: ${res.Dl.length} Dauerstufen × ${res.Ts.length} Jährlichkeiten${f !== 1 ? " (inkl. Zuschlag " + $("kUC").value + " %)" : ""}. Dauerstufen > 1440 min erscheinen ebenfalls in Tabelle und Auswahllisten.`);
 }

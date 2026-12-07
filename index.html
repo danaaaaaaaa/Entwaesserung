@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entwässerungsberechnung – Überflutungsnachweis DIN 1986-100</title>
-<link rel="stylesheet" href="style.css?v=20261204l">
+<link rel="stylesheet" href="style.css?v=20261207a">
 </head>
 <body>
 <header>
@@ -25,9 +25,15 @@
   <button data-tab="sum">5 Gesamtübersicht</button>
 </nav>
 <main>
+<div class="gw-panel">
+  <label for="gwq">Zusätzlicher konstanter Grundwasserzufluss Q<sub>GW</sub> (l/s)
+    <input id="gwq" type="number" step="any" min="0" value="0" placeholder="0">
+  </label>
+  <span>Optional; leer bzw. 0 = kein Ansatz. Wird bei Gl. 20, 21 und 22 als zusätzlicher Zufluss während der Regendauer angesetzt. In den Zeitdiagrammen läuft der konstante Grundwasserzufluss auch während der Speicherentleerung weiter und wird violett dargestellt.</span>
+</div>
 
 <section id="rain" class="tab active">
-  <h2>Regenspenden r<sub>D,T</sub> in l/(s·ha)</h2>
+  <h2>KOSTRA-Bemessungsniederschlagshöhen h<sub>N</sub> und Regenspenden r<sub>N</sub></h2>
   <p class="note">Die Regenspenden sind ortsabhängig (KOSTRA-DWD-Rasterdaten) und werden daher <b>importiert oder vom Anwender eingegeben</b>. Nach DIN 1986-100 (A.2) sind die Werte der <b>oberen Bereichsgrenze</b> des zugehörigen Rasterfelds zu verwenden. Die Werte sind im Browser gespeichert.</p>
   <details class="kimport" open>
     <summary><b>Zentraler KOSTRA-DWD-Import</b> (Copy &amp; Paste · Screenshot/OCR · PDF)</summary>
@@ -101,8 +107,8 @@
 
 <section id="g20" class="tab">
   <h2>Gl. (20) / (21): Überflutungsnachweis, zurückzuhaltende Regenwassermenge (14.9.3)</h2>
-  <p class="formula">Gl. 20: V<sub>Rück</sub> = [ r<sub>(D,30)</sub>·A<sub>ges</sub> − ( r<sub>(D,2)</sub>·A<sub>Dach</sub>·C<sub>s,Dach</sub> + r<sub>(D,2)</sub>·A<sub>FaG</sub>·C<sub>s,FaG</sub> ) ] · D·60 / (10 000·1 000)</p>
-  <p class="formula">Gl. 21: V<sub>Rück</sub> = [ r<sub>(D,30)</sub>·A<sub>ges</sub>/10 000 − Q<sub>voll</sub> ] · D·60 / 1 000 &nbsp;(D = 5, 10, 15 min; Maximum maßgebend)</p>
+  <p class="formula">Gl. 20: V<sub>Rück</sub> = [ Q<sub>Regen,30</sub> + Q<sub>GW</sub> − Q<sub>ab,2</sub> ] · D·60 / 1 000</p>
+  <p class="formula">Gl. 21: V<sub>Rück</sub> = [ r<sub>(D,30)</sub>·A<sub>ges</sub>/10 000 + Q<sub>GW</sub> − Q<sub>voll</sub> ] · D·60 / 1 000 &nbsp;(D = 5, 10, 15 min; Maximum maßgebend)</p>
   <div class="grid">
     <label>A<sub>Dach</sub> (m²) <input id="aDach" type="number" step="any" value="1000"></label>
     <label>A<sub>FaG</sub> (m²) <input id="aFaG" type="number" step="any" value="1500"></label>
@@ -112,6 +118,10 @@
     <label>Q<sub>voll</sub> Grundleitung (l/s) <input id="qvoll" type="number" step="any" value="30"></label>
   </div>
   <p class="note">A<sub>ges</sub> = A<sub>Dach</sub> + A<sub>FaG</sub>. C<sub>s</sub> nach Tabelle 9 der Norm. D = 5 min, sofern die Entwässerung außerhalb der Gebäude nicht nach DWA-A 118:2006, Tabelle 4 bemessen wurde (siehe Norm). Die Regenspenden r<sub>(D,2)</sub> und r<sub>(D,30)</sub> kommen aus Tabelle 1.</p>
+  <h3>Flächenanteile Gl. 20 (A<sub>Dach</sub> und A<sub>FaG</sub> einzeln eingeben)</h3>
+  <div class="tablewrap"><table id="a20Table"></table></div>
+  <div class="row buttons"><button id="a20Add" type="button">Fläche hinzufügen</button></div>
+  <p class="note">Je Zeile wird die Art gewählt (Dach oder FaG = Flächen auf Grundstück). Die Eingabefelder oben (A, C<sub>s</sub>) werden daraus als Summe bzw. flächengewichtetes Mittel berechnet und sind nicht direkt editierbar.</p>
   <div class="result" id="g20res"></div>
   <h3>Rückhaltevolumen über die Zeit – Gl. 20</h3>
   <canvas id="c20" height="340"></canvas>
@@ -126,7 +136,7 @@
 
 <section id="g22" class="tab">
   <h2>Gl. (22): Regenrückhalteraum bei Einleitungsbeschränkung (14.9.4)</h2>
-  <p class="formula">V<sub>RRR</sub> = A<sub>u</sub> · r<sub>D,T</sub>/10 000 · D · f<sub>Z</sub> · 0,06 − D · f<sub>Z</sub> · Q<sub>Dr</sub> · 0,06</p>
+  <p class="formula">V<sub>RRR</sub> = (A<sub>u</sub> · r<sub>D,T</sub>/10 000 − Q<sub>Dr</sub>) · D · f<sub>Z</sub> · 0,06 + Q<sub>GW</sub> · D · 0,06</p>
   <div class="grid">
     <label>Jährlichkeit T (a) <select id="t22"></select></label>
     <label>Q<sub>Dr</sub> Drosselabfluss (l/s) <input id="qdr" type="number" step="any" value="5"></label>
@@ -165,7 +175,7 @@
 <footer>
   <p>Hilfsmittel zur Vorbemessung. Die Ergebnisse sind vom Anwender gegen die Normtexte (DIN 1986-100:2016-12, DWA-A 117:2013, DWA-A 118:2006) zu prüfen. Keine Gewähr.</p>
 </footer>
-<script src="app.js?v=20261204l"></script>
-<script src="kostra-import.js?v=20261204l"></script>
+<script src="app.js?v=20261207a"></script>
+<script src="kostra-import.js?v=20261207a"></script>
 </body>
 </html>

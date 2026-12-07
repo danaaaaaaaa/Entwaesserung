@@ -105,3 +105,17 @@ table[style*="fixed"] td input{width:100%;min-width:0;box-sizing:border-box}
 /* Titelzeilen zentriert */
 thead th,th,.result table th,.ktab th,#auTable th{text-align:center}
 #auTable tr.sumrow th{text-align:left}
+
+/* Manuelle KOSTRA-Tabelle: h_N/r_N-Paare je Jährlichkeit */
+#rainTable input{min-width:78px;width:100%;box-sizing:border-box;text-align:right}
+#rainTable th{white-space:nowrap}
+#rainTable tr:first-child th:not(:first-child){border-left:2px solid #aab7c4}
+#rainTable tr:nth-child(2) th:nth-child(2n+2),#rainTable td:nth-child(2n+2){border-left:1px solid #b8c4d0}
+
+
+/* Shared optional groundwater inflow input */
+.gw-panel{display:flex;align-items:end;gap:14px;margin:12px 0 18px;padding:10px 12px;border:1px solid #c9d3df;border-left:4px solid #9467bd;border-radius:6px;background:#f7f5fb}
+.gw-panel label{display:flex;flex-direction:column;gap:4px;min-width:260px;font-weight:600}
+.gw-panel input{width:100%;box-sizing:border-box}
+.gw-panel span{font-size:.9em;color:#4a5968}
+@media(max-width:700px){.gw-panel{align-items:stretch;flex-direction:column}.gw-panel label{min-width:0}}
