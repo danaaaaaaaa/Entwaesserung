@@ -156,7 +156,7 @@ function drawChart(cv, o) {
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
-  const L = 62, R = 16, T = 34, B = 62 + legRows.length * 17;
+  const L = 62, R = 16, T = 34, B = 74 + legRows.length * 17;
   o.series.forEach(s => { const ok = s.x.map((v, i) => isFinite(v) && isFinite(s.y[i])); s.x = s.x.filter((_, i) => ok[i]); s.y = s.y.filter((_, i) => ok[i]); });
   const all = o.series.filter(s => s.x.length);
   c.fillStyle = "#1c2733"; c.font = "bold 14px sans-serif"; c.fillText(o.title, L, 20);
@@ -173,15 +173,19 @@ function drawChart(cv, o) {
   if (xmax === xmin) xmax = xmin + 1;
   ymax += (ymax - ymin) * 0.12; // Luft oberhalb der Maxima
   const niceStep = (a, b, n) => { const raw = Math.max((b - a) / n, 1e-9), p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; };
-  const sy = niceStep(ymin, ymax, 6), sx = niceStep(xmin, xmax, 8);
+  const isMin = /\(min\)/.test(o.xlabel || "");
+  const xf = !isMin ? 1 : xmax <= 180 ? 1 : xmax <= 2880 ? 60 : 1440, xu = xf === 1 ? "min" : xf === 60 ? "h" : "d";
+  const xlab = isMin ? o.xlabel.replace("(min)", "(" + xu + ")") : o.xlabel;
+  const sy = niceStep(ymin, ymax, 6), sx = niceStep(xmin / xf, xmax / xf, 8) * xf;
+  const fx = v => { const u = v / xf; return fmt(u, Math.abs(sx / xf) < 1 ? 2 : Math.abs(sx / xf) < 10 && xf > 1 ? 1 : 0) + (xf > 1 ? "" : ""); };
   ymax = Math.ceil(ymax / sy) * sy; ymin = o.nonNeg ? 0 : Math.floor(ymin / sy) * sy;
   if (ymax <= ymin) ymax = ymin + sy;
   const X = v => L + (v - xmin) / (xmax - xmin) * (W - L - R), Y = v => H - B - (v - ymin) / (ymax - ymin) * (H - B - T);
   c.strokeStyle = "#e1e7ee"; c.fillStyle = "#4a5968"; c.font = "11px sans-serif"; c.lineWidth = 1;
   for (let y = ymin; y <= ymax + 1e-9; y += sy) { c.beginPath(); c.moveTo(L, Y(y)); c.lineTo(W - R, Y(y)); c.stroke(); c.textAlign = "right"; c.fillText(fmt(y, sy < 1 ? 2 : sy < 10 ? 1 : 0), L - 5, Y(y) + 4); }
-  for (let x = Math.ceil(xmin / sx) * sx; x <= xmax + 1e-9; x += sx) { c.beginPath(); c.moveTo(X(x), T); c.lineTo(X(x), H - B); c.stroke(); c.textAlign = "center"; c.fillText(fmt(x, sx < 1 ? 1 : 0), X(x), H - B + 15); }
+  for (let x = Math.ceil(xmin / sx) * sx; x <= xmax + 1e-9; x += sx) { c.beginPath(); c.moveTo(X(x), T); c.lineTo(X(x), H - B); c.stroke(); c.textAlign = "center"; c.fillText(fx(x), X(x), H - B + 15); }
   c.strokeStyle = "#1c2733"; c.strokeRect(L, T, W - L - R, H - B - T);
-  c.textAlign = "center"; c.fillStyle = "#1c2733"; c.font = "12px sans-serif"; c.fillText(o.xlabel, (L + W - R) / 2, H - B + 32);
+  c.textAlign = "center"; c.fillStyle = "#1c2733"; c.font = "12px sans-serif"; c.fillText(xlab, (L + W - R) / 2, H - B + 44);
   c.save(); c.translate(15, (T + H - B) / 2); c.rotate(-Math.PI / 2); c.fillText(o.ylabel, 0, 0); c.restore();
   c.save(); c.beginPath(); c.rect(L, T - 4, W - L - R, H - B - T + 8); c.clip();
   all.forEach(s => {
@@ -191,7 +195,14 @@ function drawChart(cv, o) {
   });
   c.setLineDash([]); c.restore();
   if (o.marker) { // Maximum
-    const m = o.marker; c.fillStyle = "#c0392b"; c.beginPath(); c.arc(X(m.x), Y(m.y), 5, 0, 7); c.fill();
+    const m = o.marker;
+    if (isMin && m.x >= xmin && m.x <= xmax) { // Vmax auch auf der x-Achse markieren und beschriften
+      c.save(); c.strokeStyle = "#c0392b"; c.lineWidth = 1; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(X(m.x), Y(m.y)); c.lineTo(X(m.x), H - B); c.stroke(); c.restore();
+      const lbl = fmt(m.x / xf, m.x / xf < 10 ? 1 : 0) + " " + xu + (xf > 1 ? " (" + fmt(m.x, 0) + " min)" : "");
+      c.fillStyle = "#c0392b"; c.beginPath(); c.moveTo(X(m.x), H - B); c.lineTo(X(m.x) - 4, H - B + 8); c.lineTo(X(m.x) + 4, H - B + 8); c.fill();
+      c.font = "bold 11px sans-serif"; c.textAlign = "center"; c.fillText(lbl, Math.min(Math.max(X(m.x), L + 40), W - R - 40), H - B + 29);
+    }
+    c.fillStyle = "#c0392b"; c.beginPath(); c.arc(X(m.x), Y(m.y), 5, 0, 7); c.fill();
     c.font = "bold 12px sans-serif"; c.textAlign = "left"; c.fillText(m.label, Math.min(X(m.x) + 8, W - 150), Math.max(Y(m.y) - 8, T + 12));
   }
   c.font = "12px sans-serif"; c.textAlign = "left";
