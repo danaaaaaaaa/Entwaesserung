@@ -63,13 +63,14 @@ function setRainPair(t, d, which, value) {
   if (which === "h") { rainH[t][d] = value; rain[t][d] = (n * 10000 / (60 * d)).toFixed(1); }
   else { rain[t][d] = value; rainH[t][d] = (n * 60 * d / 10000).toFixed(1); }
 }
+const rvvFix = x => x.toFixed(1);
 function buildRainTable() {
   let h = "<tr><th rowspan=2>Dauerstufe D (min)</th>" + T_LIST.map(t => `<th colspan="2">T = ${t} a</th>`).join("") + "</tr>";
   h += "<tr>" + T_LIST.map(() => "<th>h<sub>N</sub> [mm]</th><th>r<sub>N</sub> [l/(s·ha)]</th>").join("") + "</tr>";
   D_LIST.forEach(d => {
     h += `<tr><th>${d}</th>` + T_LIST.map(t => {
       const hv = getRainH(t, d), rvv = rv(t, d);
-      return `<td><input aria-label="T=${t} a, D=${d} min, h in mm" data-t="${t}" data-d="${d}" data-kind="h" value="${isFinite(hv) ? hv : ""}"></td><td><input aria-label="T=${t} a, D=${d} min, r in l/(s·ha)" data-t="${t}" data-d="${d}" data-kind="r" value="${isFinite(rvv) ? rvv : ""}"></td>`;
+      return `<td><input aria-label="T=${t} a, D=${d} min, h in mm" data-t="${t}" data-d="${d}" data-kind="h" value="${isFinite(hv) ? hv.toFixed(1) : ""}"></td><td><input aria-label="T=${t} a, D=${d} min, r in l/(s·ha)" data-t="${t}" data-d="${d}" data-kind="r" value="${isFinite(rvv) ? rvvFix(rvv) : ""}"></td>`;
     }).join("") + "</tr>";
   });
   $("rainTable").innerHTML = h;
@@ -81,12 +82,16 @@ function buildRainTable() {
     if (mate) mate.value = isFinite(val) ? val.toFixed(1) : "";
     save(); recalc();
   });
+  $("rainTable").querySelectorAll("input").forEach(e => e.onchange = () => {
+    const n = num(e.value); if (!isFinite(n)) return;
+    e.value = n.toFixed(1); setRainPair(e.dataset.t, Number(e.dataset.d), e.dataset.kind, e.value); save(); recalc();
+  });
 }
 
 $("rainDemo").onclick = () => {
   // PLATZHALTER: einfache Modellkurve, KEINE KOSTRA-Werte!
   rain = {}; rainH = {};
-  T_LIST.forEach(t => { rain[t] = {}; rainH[t] = {}; D_LIST.forEach(d => { rain[t][d] = Math.round((330 * (1 + 0.28 * Math.log(t)) * Math.pow((d + 8) / 13, -0.62))); rainH[t][d] = (rain[t][d] * 60 * d / 10000).toFixed(1); }); });
+  T_LIST.forEach(t => { rain[t] = {}; rainH[t] = {}; D_LIST.forEach(d => { rain[t][d] = +(330 * (1 + 0.28 * Math.log(t)) * Math.pow((d + 8) / 13, -0.62)).toFixed(1); rainH[t][d] = (rain[t][d] * 60 * d / 10000).toFixed(1); }); });
   buildRainTable(); save(); recalc();
 };
 $("rainClear").onclick = () => { rain = {}; rainH = {}; buildRainTable(); save(); recalc(); };
@@ -297,7 +302,7 @@ function render20() {
     h = "Für D = " + D + " min fehlen r(D,2) und/oder r(D,30) in Tabelle 1.";
     $("g20res").className = "result warn";
   } else {
-    h = `<b>Gl. 20</b> (D = ${D} min, r<sub>(D,30)</sub> = ${fmt(row.r30, 0)}, r<sub>(D,2)</sub> = ${fmt(row.r2, 0)} l/(s·ha), A<sub>ges</sub> = ${fmt(c.aG, 0)} m²):<br>Regenabfluss T = 30 a: Q<sub>Regen</sub> = ${fmt(row.Qzu, 2)} l/s, V<sub>Regen</sub> = ${fmt(row.Qzu * D * 60 / 1000, 3)} m³; zusätzlich Q<sub>GW</sub> = ${fmt(c.qgw, 2)} l/s (V<sub>GW</sub> = ${fmt(c.qgw * D * 60 / 1000, 3)} m³); maßgebender Abfluss T = 2 a (mit C<sub>s</sub>): Q<sub>ab</sub> = ${fmt(row.Qab, 2)} l/s.<br>
+    h = `<b>Gl. 20</b> (D = ${D} min, r<sub>(D,30)</sub> = ${fmt(row.r30, 1)}, r<sub>(D,2)</sub> = ${fmt(row.r2, 1)} l/(s·ha), A<sub>ges</sub> = ${fmt(c.aG, 0)} m²):<br>Regenabfluss T = 30 a: Q<sub>Regen</sub> = ${fmt(row.Qzu, 2)} l/s, V<sub>Regen</sub> = ${fmt(row.Qzu * D * 60 / 1000, 3)} m³; zusätzlich Q<sub>GW</sub> = ${fmt(c.qgw, 2)} l/s (V<sub>GW</sub> = ${fmt(c.qgw * D * 60 / 1000, 3)} m³); maßgebender Abfluss T = 2 a (mit C<sub>s</sub>): Q<sub>ab</sub> = ${fmt(row.Qab, 2)} l/s.<br>
       <b>V<sub>Rück</sub> inkl. Grundwasser = ${fmt(Math.max(row.V20, 0), 2)} m³</b> ${row.V20 < 0 ? "(Rechenwert negativ → kein Rückhaltebedarf)" : ""}`;
     $("g20res").className = "result";
   }
@@ -527,7 +532,7 @@ function buildA20Table() {
   h += sr("Summe A<sub>ges</sub> / gewichtetes Mittel C<sub>s</sub>", "");
   $("a20Table").innerHTML = h;
   updA20();
-  $("a20Table").querySelectorAll("input").forEach(e => { const f = () => { areas20[e.dataset.i][e.dataset.k] = e.value; const a = areas20[e.dataset.i]; e.closest("tr").children[5].textContent = fmt(num(a.A) * num(a.C), 1); updA20(); save(); recalc(); }; e.oninput = f; e.onchange = f; });
+  $("a20Table").querySelectorAll("input").forEach(e => { const f = () => { areas20[e.dataset.i][e.dataset.k] = e.value; const a = areas20[e.dataset.i]; e.closest("tr").children[4].textContent = fmt(num(a.A) * num(a.C), 1); updA20(); save(); recalc(); }; e.oninput = f; e.onchange = f; });
   $("a20Table").querySelectorAll("button.rowdel").forEach(b => b.onclick = () => { if (areas20.length > 1) areas20.splice(+b.dataset.del, 1); else areas20[0] = {n: "Fläche 1", A: 0, C: 1.0}; buildA20Table(); save(); recalc(); });
   if (typeof makeResizable === "function") makeResizable($("a20Table"));
 }
