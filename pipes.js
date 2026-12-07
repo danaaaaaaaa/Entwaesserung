@@ -4,7 +4,7 @@
   const DI = [100, 125, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200];
   const G9 = 9.81;
   let rows = [];
-  const defRow = n => ({n: "Leitung " + n, art: "RW", A: 500, C: 1.0, r: "", DU: "", K: 0.5, Q0: "", J: 1, f: "", di: ""});
+  const defRow = n => ({n: "Leitung " + n, art: "RW", Q: "", J: 1, f: "", di: ""});
 
   // Teilfüllung: Q (l/s) und v (m/s) für Innendurchmesser di (mm), Füllungsgrad f, Gefälle J (m/m)
   function partial(di, f, J, kb, nu) {
@@ -20,41 +20,44 @@
   const esc = s => String(s).replace(/"/g, "&quot;");
 
   function build() {
-    const th = "<tr><th rowspan=2>Nr</th><th rowspan=2>Bezeichnung</th><th rowspan=2>Art</th><th colspan=3>Regen</th><th colspan=2>Schmutz</th><th rowspan=2>Q<sub>Dauer</sub> (l/s)</th><th rowspan=2>J (%)</th><th rowspan=2>h/d</th><th rowspan=2>d<sub>i</sub> vorgeg. (mm)</th>" +
-      "<th rowspan=2>Q<sub>ges</sub> (l/s)</th><th rowspan=2>d<sub>i</sub> (mm)</th><th rowspan=2>Q<sub>zul</sub> (l/s)</th><th rowspan=2>v (m/s)</th><th rowspan=2>Auslastung</th><th rowspan=2>Prüfung</th><th rowspan=2></th></tr>" +
-      "<tr><th>A (m²)</th><th>C</th><th>r (l/(s·ha))</th><th>ΣDU (l/s)</th><th>K</th></tr>";
-    let h = th;
+    let h = "<tr><th>Nr</th><th>Bezeichnung</th><th>Art</th><th>Q (l/s)</th><th>J (%)</th><th>h/d</th><th>d<sub>i</sub> vorg. (mm)</th>" +
+      "<th>d<sub>i</sub> (mm)</th><th>Q<sub>zul</sub> (l/s)</th><th>v (m/s)</th><th>Ausl.</th><th>Prüfung</th><th></th></tr>";
     rows.forEach((x, i) => {
-      const inp = (k, w) => `<td><input data-i="${i}" data-k="${k}" value="${esc(x[k] === undefined ? "" : x[k])}"></td>`;
+      const inp = k => `<td><input data-i="${i}" data-k="${k}" value="${esc(x[k] === undefined ? "" : x[k])}"></td>`;
       h += `<tr><th>${i + 1}</th><td class="txt"><input data-i="${i}" data-k="n" value="${esc(x.n)}"></td>` +
         `<td><select data-i="${i}" data-k="art">${["RW", "SW", "MW"].map(o => `<option${x.art === o ? " selected" : ""}>${o}</option>`).join("")}</select></td>` +
-        inp("A") + inp("C") + inp("r") + inp("DU") + inp("K") + inp("Q0") + inp("J") + inp("f") + inp("di") +
-        ["Q", "d", "Qz", "v", "u", "chk"].map(o => `<td data-o="${o}"></td>`).join("") +
+        inp("Q") + inp("J") + inp("f") + inp("di") +
+        ["d", "Qz", "v", "u", "chk"].map(o => `<td data-o="${o}"></td>`).join("") +
         `<td class="delcell"><button type="button" class="rowdel" data-del="${i}" title="Zeile löschen" aria-label="Zeile ${i + 1} löschen">×</button></td></tr>`;
     });
     $("pipeTable").innerHTML = h;
     $("pipeTable").querySelectorAll("input,select").forEach(e => { const f = () => { rows[e.dataset.i][e.dataset.k] = e.value; store(); calc(); }; e.oninput = f; e.onchange = f; });
-    $("pipeTable").querySelectorAll("button.rowdel").forEach(b => b.onclick = () => { if (rows.length > 1) rows.splice(+b.dataset.del, 1); else rows[0] = defRow(1); store(); build(); calc(); });
-    if (typeof makeResizable === "function") makeResizable($("pipeTable"));
+    $("pipeTable").querySelectorAll("button.rowdel").forEach(b => b.onclick = () => { if (rows.length > 1) rows.splice(+b.dataset.del, 1); else rows[0] = defRow(1); store(); build(); });
     calc();
   }
 
-  function calc() {
+  function auto() {
     const T = $("pipeT").value, D = Number($("pipeD").value);
+    const A = num($("pipeA").value), C = isFinite(num($("pipeC").value)) ? num($("pipeC").value) : 1;
+    const r = rv(T, D);
+    const q = isFinite(r) && isFinite(A) ? r * A * C / 10000 : NaN;
+    $("pipeRout").value = isFinite(r) ? fmt(r, 1) : "";
+    $("pipeQout").value = isFinite(q) ? fmt(q, 2) : "";
+    return q;
+  }
+
+  function calc() {
+    auto();
     const kb = num($("pipeKb").value) || 1, nu = num($("pipeNu").value) || 1.31e-6;
     const dmin = num($("pipeMin").value) || 0, vmin = num($("pipeVmin").value) || 0;
-    const rTab = rv(T, D);
     $("pipeTable").querySelectorAll("tr").forEach((tr, ri) => {
-      const idx = ri - 2; if (idx < 0 || !rows[idx]) return;
+      const idx = ri - 1; if (idx < 0 || !rows[idx]) return;
       const x = rows[idx], out = {};
       tr.querySelectorAll("[data-o]").forEach(c => out[c.dataset.o] = c);
-      const rr = isFinite(num(x.r)) ? num(x.r) : rTab;
-      const rain = x.art !== "SW" ? (num(x.A) || 0) * (isFinite(num(x.C)) ? num(x.C) : 1) * (isFinite(rr) ? rr : 0) / 10000 : 0;
-      const sw = x.art !== "RW" ? (isFinite(num(x.K)) ? num(x.K) : 0.5) * Math.sqrt(Math.max(num(x.DU) || 0, 0)) : 0;
-      const Q = rain + sw + (num(x.Q0) || 0);
+      const Q = num(x.Q);
       const J = (num(x.J) || 0) / 100, f = isFinite(num(x.f)) ? num(x.f) : (x.art === "RW" ? 0.7 : 0.5);
       let msg = [], di = NaN, res = null;
-      if (x.art !== "SW" && !isFinite(rr)) msg.push("r fehlt (Tabelle 1)");
+      if (!(Q > 0)) msg.push("Q eingeben");
       if (!(J > 0)) msg.push("J > 0 eingeben");
       if (!(f > 0 && f <= 1)) msg.push("h/d 0–1");
       if (!msg.length) {
@@ -65,28 +68,26 @@
           if (!res) msg.push("größer als " + DI[DI.length - 1] + " mm erforderlich");
         }
       }
-      out.Q.textContent = fmt(Q, 2);
       if (res) {
-        const ok = res.Q >= Q; if (!ok) msg.push("Q_zul < Q_ges");
+        if (res.Q < Q) msg.push("Q_zul < Q");
         if (res.v < vmin) msg.push("v < v_min");
         out.d.textContent = fmt(di, 0); out.Qz.textContent = fmt(res.Q, 2); out.v.textContent = fmt(res.v, 2);
         out.u.textContent = res.Q > 0 ? fmt(Q / res.Q * 100, 0) + " %" : "–";
-        out.chk.textContent = msg.length ? msg.join("; ") : "OK";
-        out.chk.style.color = msg.length ? "#b00020" : "#1b6e2d";
-      } else {
-        ["d", "Qz", "v", "u"].forEach(k => out[k].textContent = "–");
-        out.chk.textContent = msg.join("; "); out.chk.style.color = "#b00020";
-      }
-      out.chk.style.textAlign = "left"; out.chk.style.whiteSpace = "nowrap";
+      } else ["d", "Qz", "v", "u"].forEach(k => out[k].textContent = "–");
+      out.chk.textContent = msg.length ? msg.join("; ") : "OK";
+      out.chk.style.color = msg.length ? "#b00020" : "#1b6e2d";
+      out.chk.style.textAlign = "left";
     });
   }
 
   function init() {
     $("pipeT").innerHTML = T_LIST.map(t => `<option value="${t}"${t === 2 ? " selected" : ""}>${t}</option>`).join("");
     $("pipeD").innerHTML = D_LIST.map(d => `<option value="${d}"${d === 5 ? " selected" : ""}>${d}</option>`).join("");
-    const i = window.__inputs || {}; ["pipeT", "pipeD"].forEach(k => { if (i[k]) $(k).value = i[k]; });
+    const i = window.__inputs || {}; ["pipeT", "pipeD", "pipeA", "pipeC"].forEach(k => { if (i[k]) $(k).value = i[k]; });
     load(); build();
-    ["pipeT", "pipeD", "pipeKb", "pipeNu", "pipeMin", "pipeVmin"].forEach(id => { $(id).addEventListener("input", () => { calc(); if (typeof save === "function") save(); }); $(id).addEventListener("change", () => { calc(); if (typeof save === "function") save(); }); });
+    ["pipeT", "pipeD", "pipeA", "pipeC", "pipeKb", "pipeNu", "pipeMin", "pipeVmin"].forEach(id => { $(id).addEventListener("input", () => { calc(); if (typeof save === "function") save(); }); $(id).addEventListener("change", () => { calc(); if (typeof save === "function") save(); }); });
+    $("pipeApplyAll").onclick = () => { const q = auto(); if (!isFinite(q)) return; rows.forEach(r => r.Q = fmt(q, 2).replace(",", ".")); store(); build(); };
+    $("pipeApplyRow").onclick = () => { const q = auto(); if (!isFinite(q)) return; rows[rows.length - 1].Q = fmt(q, 2).replace(",", "."); store(); build(); };
     $("pipeAdd").onclick = () => { rows.push(defRow(rows.length + 1)); store(); build(); };
     document.querySelector('#tabs button[data-tab="pipe"]').addEventListener("click", calc);
     if (typeof slotApply === "function") { const orig = slotApply; slotApply = function (s) { orig(s); load(); build(); }; }

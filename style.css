@@ -120,3 +120,15 @@ thead th,th,.result table th,.ktab th,#auTable th{text-align:center}
 .gw-panel input{width:100%;box-sizing:border-box}
 .gw-panel span{font-size:.9em;color:#4a5968}
 @media(max-width:700px){.gw-panel{align-items:stretch;flex-direction:column}.gw-panel label{min-width:0}}
+
+/* Rohrdimensionierung: Tabelle ohne horizontales Scrollen */
+.pipewrap{overflow-x:visible}
+#pipeTable{width:100%;table-layout:fixed;font-size:.85rem}
+#pipeTable th,#pipeTable td{padding:3px 4px;white-space:normal;overflow-wrap:anywhere}
+#pipeTable input,#pipeTable select{width:100%;min-width:0;box-sizing:border-box;padding:3px 4px}
+#pipeTable th:nth-child(1){width:34px}
+#pipeTable th:nth-child(2){width:15%}
+#pipeTable th:nth-child(3){width:58px}
+#pipeTable th:nth-child(12){width:20%}
+#pipeTable th:nth-child(13){width:34px}
+#pipeTable td[data-o="chk"]{text-align:left}
