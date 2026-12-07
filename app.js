@@ -117,7 +117,7 @@ $("rainPasteBtn").onclick = () => {
 function gwEnd(days) { const d = Number(days); return d > 0 ? d * 86400 : Infinity; }
 function gwV(qgw, tg, dMin) { return Math.max(qgw || 0, 0) * Math.min(dMin * 60, tg === undefined ? Infinity : tg) / 1000; }
 function simulate(Qzu, Qab, Dmin, dt = 5, Qgw = 0, Tgw = Infinity) {
-  const Dsec = Dmin * 60; if (Tgw === undefined || Tgw === null || !(Tgw > 0)) Tgw = Infinity;
+  const Dsec = Dmin * 60; if (!(Qgw > 0)) { Qgw = 0; Tgw = 0; } else if (Tgw === undefined || Tgw === null || !(Tgw > 0)) Tgw = Infinity;
   dt = Math.max(dt, Dsec / 300); if (isFinite(Tgw)) dt = Math.max(dt, Tgw / 3000); const t = [0], vin = [0], vgw = [0], vout = [0], vs = [0];
   let S = 0, cin = 0, cgw = 0, cout = 0, time = 0;
   const maxT = Math.max(Dsec * 30, 36000) + (isFinite(Tgw) ? Tgw : 0);
@@ -134,7 +134,7 @@ function simulate(Qzu, Qab, Dmin, dt = 5, Qgw = 0, Tgw = Infinity) {
     const out = Math.min(Qab * dt, S + inflow);              // l
     S += inflow - out; cin += inflow; cgw += gwIn; cout += out; time += dt;
     t.push(time / 60); vin.push(cin / 1000); vgw.push(cgw / 1000); vout.push(cout / 1000); vs.push(S / 1000);
-    if (time >= Dsec && time >= Tgw && S <= 1e-9) break;
+    if (time >= Dsec && (time >= Tgw || !isFinite(Tgw)) && S <= 1e-9) break;
   }
   return {t, vin, vgw, vout, vs, vmax: Math.max(...vs), noDrain: false};
 }
