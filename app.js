@@ -334,7 +334,7 @@ function buildAuTable() {
 $("auAdd").onclick = () => { areas.push({n: "Fläche " + (areas.length + 1), A: 0, C: 0.9}); buildAuTable(); save(); recalc(); };
 const Au = () => areas.reduce((s, a) => s + num(a.A) * num(a.C), 0);
 function calc22() {
-  const T = num($("t22").value), qdr = num($("qdr").value), fz = num($("fz").value), au = Au(), qgw = Math.max(num($("gwq").value) || 0, 0);
+  const T = num($("t22").value), qdr = num($("qdr").value), fz = num($("fz").value), au = Au(), qgw = Math.max(num($("gwq22").value) || 0, 0);
   const rows = D_LIST.map(d => { const r = rv(T, d); return {d, r, V: au * r / 10000 * d * fz * 0.06 - d * fz * qdr * 0.06 + d * qgw * 0.06}; });
   const valid = rows.filter(r => isFinite(r.V));
   const mx = valid.length ? valid.reduce((a, b) => b.V > a.V ? b : a) : null;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entwässerungsberechnung – Überflutungsnachweis DIN 1986-100</title>
-<link rel="stylesheet" href="style.css?v=20261207a">
+<link rel="stylesheet" href="style.css?v=20261204n">
 </head>
 <body>
 <header>
@@ -25,13 +25,6 @@
   <button data-tab="sum">5 Gesamtübersicht</button>
 </nav>
 <main>
-<div class="gw-panel">
-  <label for="gwq">Zusätzlicher konstanter Grundwasserzufluss Q<sub>GW</sub> (l/s)
-    <input id="gwq" type="number" step="any" min="0" value="0" placeholder="0">
-  </label>
-  <span>Optional; leer bzw. 0 = kein Ansatz. Wird bei Gl. 20, 21 und 22 als zusätzlicher Zufluss während der Regendauer angesetzt. In den Zeitdiagrammen läuft der konstante Grundwasserzufluss auch während der Speicherentleerung weiter und wird violett dargestellt.</span>
-</div>
-
 <section id="rain" class="tab active">
   <h2>KOSTRA-Bemessungsniederschlagshöhen h<sub>N</sub> und Regenspenden r<sub>N</sub></h2>
   <p class="note">Die Regenspenden sind ortsabhängig (KOSTRA-DWD-Rasterdaten) und werden daher <b>importiert oder vom Anwender eingegeben</b>. Nach DIN 1986-100 (A.2) sind die Werte der <b>oberen Bereichsgrenze</b> des zugehörigen Rasterfelds zu verwenden. Die Werte sind im Browser gespeichert.</p>
@@ -116,6 +109,7 @@
     <label>C<sub>s,FaG</sub> <input id="csFaG" type="number" step="0.01" value="0.9"></label>
     <label>D für Gl. 20 (min) <select id="d20"></select></label>
     <label>Q<sub>voll</sub> Grundleitung (l/s) <input id="qvoll" type="number" step="any" value="30"></label>
+    <label>Q<sub>GW</sub> konst. Grundwasserzufluss (l/s, optional) <input id="gwq" type="number" step="any" min="0" value="0"></label>
   </div>
   <p class="note">A<sub>ges</sub> = A<sub>Dach</sub> + A<sub>FaG</sub>. C<sub>s</sub> nach Tabelle 9 der Norm. D = 5 min, sofern die Entwässerung außerhalb der Gebäude nicht nach DWA-A 118:2006, Tabelle 4 bemessen wurde (siehe Norm). Die Regenspenden r<sub>(D,2)</sub> und r<sub>(D,30)</sub> kommen aus Tabelle 1.</p>
   <h3>Flächenanteile Gl. 20 (A<sub>Dach</sub> und A<sub>FaG</sub> einzeln eingeben)</h3>
@@ -141,6 +135,7 @@
     <label>Jährlichkeit T (a) <select id="t22"></select></label>
     <label>Q<sub>Dr</sub> Drosselabfluss (l/s) <input id="qdr" type="number" step="any" value="5"></label>
     <label>f<sub>Z</sub> (Norm: 1,15) <input id="fz" type="number" step="0.01" value="1.15"></label>
+    <label>Q<sub>GW</sub> konst. Grundwasserzufluss (l/s, optional) <input id="gwq22" type="number" step="any" min="0" value="0"></label>
   </div>
   <h3>Abflusswirksame Fläche A<sub>u</sub> = Σ A<sub>n</sub>·C<sub>m</sub> (C<sub>m</sub> nach Tabelle 9)</h3>
   <div class="tablewrap"><table id="auTable"></table></div>
@@ -175,7 +170,12 @@
 <footer>
   <p>Hilfsmittel zur Vorbemessung. Die Ergebnisse sind vom Anwender gegen die Normtexte (DIN 1986-100:2016-12, DWA-A 117:2013, DWA-A 118:2006) zu prüfen. Keine Gewähr.</p>
 </footer>
-<script src="app.js?v=20261207a"></script>
-<script src="kostra-import.js?v=20261207a"></script>
+<script src="app.js?v=20261204n"></script>
+<script src="kostra-import.js?v=20261204n"></script>
+<script>
+(function(){var a=document.getElementById("gwq"),b=document.getElementById("gwq22");
+function link(x,y){x.addEventListener("input",function(){if(y.value!==x.value){y.value=x.value;y.dispatchEvent(new Event("input",{bubbles:true}));}});}
+link(a,b);link(b,a);})();
+</script>
 </body>
 </html>
