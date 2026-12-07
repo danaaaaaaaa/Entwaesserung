@@ -279,7 +279,7 @@ function render19() {
 
 /* ---------- 3 Gl. 20 / 21 ---------- */
 function calc20() {
-  const aD = num($("aDach").value), aF = num($("aFaG").value), cD = num($("csDach").value), cF = num($("csFaG").value), aG = aD + aF;
+  const s20 = sums20(), aG = s20.A, ACs = s20.AC, aD = aG, aF = 0, cD = aG > 0 ? ACs / aG : 0, cF = cD;
   const qgw = Math.max(num($("gwq").value) || 0, 0), tgw = gwEnd(num($("gwd").value));
   const rows = D_LIST.map(d => {
     const r30 = rv(30, d), r2 = rv(2, d);
@@ -287,7 +287,7 @@ function calc20() {
     const V20 = (Qzu - Qab) * d * 60 / 1000 + gwV(qgw, tgw, d);
     return {d, r30, r2, V20, Qzu, Qab, qgw};
   });
-  return {rows, aG, aD, aF, cD, cF, qgw, tgw};
+  return {rows, aG, aD, aF, cD, cF, ACs, qgw, tgw};
 }
 function render20() {
   const c = calc20(), D = num($("d20").value), qv = num($("qvoll").value);
@@ -506,36 +506,32 @@ function varRender2() { const el = $("varName"), p = el.selectionStart; varRende
 
 /* ---------- Flächentabelle Gl. 20 ---------- */
 function sums20() {
-  const r = {D: {A: 0, AC: 0}, F: {A: 0, AC: 0}};
-  areas20.forEach(x => { const g = r[x.t === "F" ? "F" : "D"], A = num(x.A) || 0; g.A += A; g.AC += A * (num(x.C) || 0); });
+  const r = {A: 0, AC: 0};
+  areas20.forEach(x => { const A = num(x.A) || 0; r.A += A; r.AC += A * (num(x.C) || 0); });
   return r;
 }
 function updA20() {
   const s = sums20(), set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
-  const cm = g => g.A > 0 ? g.AC / g.A : 0;
-  set("a20SumDA", fmt(s.D.A, 1)); set("a20SumDC", s.D.A > 0 ? fmt(cm(s.D), 3) : "–"); set("a20SumDAC", fmt(s.D.AC, 1));
-  set("a20SumFA", fmt(s.F.A, 1)); set("a20SumFC", s.F.A > 0 ? fmt(cm(s.F), 3) : "–"); set("a20SumFAC", fmt(s.F.AC, 1));
-  const tA = s.D.A + s.F.A, tAC = s.D.AC + s.F.AC;
-  set("a20SumA", fmt(tA, 1)); set("a20SumC", tA > 0 ? fmt(tAC / tA, 3) : "–"); set("a20SumAC", fmt(tAC, 1));
-  $("aDach").value = +s.D.A.toFixed(4); $("aFaG").value = +s.F.A.toFixed(4);
-  $("csDach").value = s.D.A > 0 ? +cm(s.D).toFixed(4) : 1; $("csFaG").value = s.F.A > 0 ? +cm(s.F).toFixed(4) : 0.9;
+  set("a20SumA", fmt(s.A, 1)); set("a20SumC", s.A > 0 ? fmt(s.AC / s.A, 3) : "–"); set("a20SumAC", fmt(s.AC, 1));
+  $("aDach").value = +s.A.toFixed(4); $("aFaG").value = 0;
+  $("csDach").value = s.A > 0 ? +(s.AC / s.A).toFixed(4) : 1; $("csFaG").value = $("csDach").value;
 }
 function buildA20Table() {
   ["aDach", "aFaG", "csDach", "csFaG"].forEach(id => { $(id).readOnly = true; $(id).title = "Wird aus der Flächentabelle berechnet"; });
-  if (!areas20.length) areas20 = [{n: "Dachfläche", t: "D", A: num($("aDach").value) || 0, C: num($("csDach").value) || 1.0}, {n: "Flächen auf Grundstück", t: "F", A: num($("aFaG").value) || 0, C: num($("csFaG").value) || 0.9}];
-  let h = "<tr><th>Nr</th><th>Bezeichnung</th><th>Art</th><th>A<sub>n</sub> (m²)</th><th>C<sub>s</sub></th><th>A<sub>n</sub>·C<sub>s</sub> (m²)</th><th></th></tr>";
+  if (!areas20.length) areas20 = [{n: "Dachfläche", A: num($("aDach").value) || 0, C: num($("csDach").value) || 1.0}, {n: "Flächen auf Grundstück", A: num($("aFaG").value) || 0, C: num($("csFaG").value) || 0.9}];
+  let h = "<tr><th>Nr</th><th>Bezeichnung</th><th>A<sub>n</sub> (m²)</th><th>C<sub>s</sub></th><th>A<sub>n</sub>·C<sub>s</sub> (m²)</th><th></th></tr>";
   areas20.forEach((a, i) => {
-    h += `<tr><th>${i + 1}</th><td class="txt"><input data-i="${i}" data-k="n" value="${String(a.n).replace(/"/g, "&quot;")}"></td><td><select data-i="${i}" data-k="t"><option value="D"${a.t !== "F" ? " selected" : ""}>Dach</option><option value="F"${a.t === "F" ? " selected" : ""}>FaG</option></select></td><td><input data-i="${i}" data-k="A" value="${a.A}"></td><td><input data-i="${i}" data-k="C" value="${a.C}"></td><td>${fmt(num(a.A) * num(a.C), 1)}</td><td class="delcell"><button type="button" class="rowdel" data-del="${i}" title="Zeile löschen" aria-label="Zeile ${i + 1} löschen">×</button></td></tr>`;
+    h += `<tr><th>${i + 1}</th><td class="txt"><input data-i="${i}" data-k="n" value="${String(a.n).replace(/"/g, "&quot;")}"></td><td><input data-i="${i}" data-k="A" value="${a.A}"></td><td><input data-i="${i}" data-k="C" value="${a.C}"></td><td>${fmt(num(a.A) * num(a.C), 1)}</td><td class="delcell"><button type="button" class="rowdel" data-del="${i}" title="Zeile löschen" aria-label="Zeile ${i + 1} löschen">×</button></td></tr>`;
   });
-  const sr = (l, k) => `<tr class="sumrow"><th>Σ</th><td class="txt">${l}</td><td></td><td id="a20Sum${k}A"></td><td id="a20Sum${k}C"></td><td id="a20Sum${k}AC"></td><td></td></tr>`;
-  h += sr("Dach (gewichtetes Mittel C<sub>s</sub>)", "D") + sr("FaG (gewichtetes Mittel C<sub>s</sub>)", "F") + sr("Gesamt (gewichtetes Mittel)", "");
+  const sr = (l, k) => `<tr class="sumrow"><th>Σ</th><td class="txt">${l}</td><td id="a20Sum${k}A"></td><td id="a20Sum${k}C"></td><td id="a20Sum${k}AC"></td><td></td></tr>`;
+  h += sr("Summe A<sub>ges</sub> / gewichtetes Mittel C<sub>s</sub>", "");
   $("a20Table").innerHTML = h;
   updA20();
-  $("a20Table").querySelectorAll("input,select").forEach(e => { const f = () => { areas20[e.dataset.i][e.dataset.k] = e.value; const a = areas20[e.dataset.i]; e.closest("tr").children[5].textContent = fmt(num(a.A) * num(a.C), 1); updA20(); save(); recalc(); }; e.oninput = f; e.onchange = f; });
-  $("a20Table").querySelectorAll("button.rowdel").forEach(b => b.onclick = () => { if (areas20.length > 1) areas20.splice(+b.dataset.del, 1); else areas20[0] = {n: "Fläche 1", t: "D", A: 0, C: 1.0}; buildA20Table(); save(); recalc(); });
+  $("a20Table").querySelectorAll("input").forEach(e => { const f = () => { areas20[e.dataset.i][e.dataset.k] = e.value; const a = areas20[e.dataset.i]; e.closest("tr").children[5].textContent = fmt(num(a.A) * num(a.C), 1); updA20(); save(); recalc(); }; e.oninput = f; e.onchange = f; });
+  $("a20Table").querySelectorAll("button.rowdel").forEach(b => b.onclick = () => { if (areas20.length > 1) areas20.splice(+b.dataset.del, 1); else areas20[0] = {n: "Fläche 1", A: 0, C: 1.0}; buildA20Table(); save(); recalc(); });
   if (typeof makeResizable === "function") makeResizable($("a20Table"));
 }
-$("a20Add").onclick = () => { areas20.push({n: "Fläche " + (areas20.length + 1), t: "D", A: 0, C: 1.0}); buildA20Table(); save(); recalc(); };
+$("a20Add").onclick = () => { areas20.push({n: "Fläche " + (areas20.length + 1), A: 0, C: 1.0}); buildA20Table(); save(); recalc(); };
 
 function init() {
   const had = load();
